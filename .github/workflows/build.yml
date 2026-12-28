@@ -1,0 +1,36 @@
+name: Build EvoNeo iOS 12 IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile & Package IPA
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p build/Payload/EvoNeoMonitor.app
+
+          clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=12.0 \
+            -fobjc-arc \
+            -framework UIKit -framework Foundation -framework WebKit -framework CoreBluetooth \
+            main.m ViewController.m \
+            -o build/Payload/EvoNeoMonitor.app/EvoNeoMonitor
+
+          cp Info.plist build/Payload/EvoNeoMonitor.app/Info.plist
+          cp -r www build/Payload/EvoNeoMonitor.app/www
+
+          cd build
+          zip -r ../EvoNeoMonitor.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EvoNeoMonitor-iOS12-IPA
+          path: EvoNeoMonitor.ipa
