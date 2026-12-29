@@ -1164,7 +1164,9 @@
         d.cellAvg !== undefined || d.obc501V !== undefined || d.obc501A !== undefined ||
         d.mcuTempC !== undefined || d.driveMode !== undefined || d.keyOn !== undefined
       );
-      d = Object.assign({}, lastGood, d);
+      if (!hasTelemetry && lastGood.soc !== undefined) {
+        d = Object.assign({}, lastGood, d);
+      }
 
       var cellAvgNum = Number(d.cellAvg);
       var fallbackVolt = (isValidNum(d.cellAvg) && cellAvgNum > 0)
