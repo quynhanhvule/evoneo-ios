@@ -340,7 +340,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     NSString *trimmed = [jsonLine stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (trimmed.length < 2) return;
 
-    // Cắt gọn lấy đúng đoạn từ '{' đầu tiên đến '}' cuối cùng nếu lỡ dư ký tự
     NSRange firstBrace = [trimmed rangeOfString:@"{"];
     NSRange lastBrace = [trimmed rangeOfString:@"}" options:NSBackwardsSearch];
     if (firstBrace.location == NSNotFound || lastBrace.location == NSNotFound || lastBrace.location <= firstBrace.location) {
@@ -388,7 +387,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
 }
 
-// Trả về YES nếu đã xử lý trọn gói (không đưa vào rxDataBuffer)
 - (BOOL)processPacketImmediateData:(NSData *)rawData {
     NSData *clean = [self trimData:rawData];
     if (clean.length == 0) return YES;
@@ -424,7 +422,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         }
     }
 
-    // 3. Định dạng seq,idx,total|payload (làm việc trên NSData nên không sợ vỡ UTF-8)
+    // 3. Định dạng seq,idx,total|payload (làm việc trên NSData nên không vỡ UTF-8)
     NSInteger pipeIdx = [self findByte:'|' inData:clean from:1];
     if (pipeIdx > 0 && pipeIdx <= 20) {
         NSString *header = [self decodeData:[clean subdataWithRange:NSMakeRange(0, (NSUInteger)pipeIdx)]];
