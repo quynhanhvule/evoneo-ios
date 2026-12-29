@@ -12,12 +12,25 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, strong) CBCentralManager *centralManager;
 @property (nonatomic, strong) CBPeripheral *peripheral;
 @property (nonatomic, strong) CBCharacteristic *rxCharacteristic;
+@property (nonatomic, strong) CBCharacteristic *txCharacteristic;
+
 @property (nonatomic, strong) NSMutableData *rxDataBuffer;
 @property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSData *> *frameDataParts;
 @property (nonatomic, assign) NSInteger currentFrameSeq;
 @property (nonatomic, assign) NSInteger expectedFrameTotal;
 @property (nonatomic, assign) NSTimeInterval lastFrameStartSec;
 @property (nonatomic, assign) NSTimeInterval lastDebugPushSec;
+@property (nonatomic, assign) BOOL currentFrameFlushed;
+
+// Coalesced telemetry buffer: gom dữ liệu mượt trước khi đẩy sang WKWebView (5 Hz)
+@property (nonatomic, strong) NSMutableDictionary *pendingTelemetry;
+@property (nonatomic, strong) NSTimer *telemetryPushTimer;
+
+// Serial command queue: gửi lệnh tuần tự, giãn cách 450ms để ESP32-S3 nhận đủ 100%
+@property (nonatomic, strong) NSMutableArray<NSString *> *commandQueue;
+@property (nonatomic, assign) BOOL isProcessingCommands;
+@property (nonatomic, assign) BOOL handshakeSent;
+
 @property (nonatomic, strong) NSTimer *rssiTimer;
 @property (nonatomic, strong) NSTimer *flushTimer;
 @property (nonatomic, assign) BOOL lightTheme;
@@ -47,10 +60,16 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.expectedFrameTotal = 0;
     self.lastFrameStartSec = 0;
     self.lastDebugPushSec = 0;
+    self.currentFrameFlushed = NO;
     self.rawNotifyCount = 0;
     self.assembledFrameCount = 0;
     self.partialFrameCount = 0;
     self.jsonInvalidCount = 0;
+    self.isProcessingCommands = NO;
+    self.handshakeSent = NO;
+
+    self.pendingTelemetry = [NSMutableDictionary dictionary];
+    self.commandQueue = [NSMutableArray array];
 
     // Regex tách từng cặp "key":value hợp lệ (kể cả mảng số cells:[...]), bỏ qua key bị cắt cụt
     self.kvRegex = [NSRegularExpression
@@ -89,6 +108,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)dealloc {
     [self stopRssiTimer];
     [self cancelFlushTimer];
+    [self stopTelemetryPushTimer];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -99,6 +119,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     self.webLoaded = YES;
     [self setBleBadge:self.lastBleStatusText connected:self.lastBleConnected];
+    [self startTelemetryPushTimer];
+    [self pushPendingTelemetryNow];
 }
 
 - (NSString *)escapeForJS:(NSString *)str {
@@ -135,7 +157,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         }
     } else if ([message.name isEqualToString:@"bleSend"]) {
         if ([message.body isKindOfClass:[NSString class]]) {
-            [self sendBleCommand:(NSString *)message.body];
+            [self enqueueCommand:(NSString *)message.body immediate:YES];
         }
     } else if ([message.name isEqualToString:@"setTheme"]) {
         if ([message.body isKindOfClass:[NSString class]]) {
@@ -151,7 +173,38 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
 }
 
-- (void)sendBleCommand:(NSString *)command {
+#pragma mark - Serial BLE Command Queue
+
+- (void)enqueueCommand:(NSString *)command immediate:(BOOL)immediate {
+    if (!command || command.length == 0) return;
+    if (immediate) {
+        [self sendBleCommandNow:command];
+        return;
+    }
+    [self.commandQueue addObject:command];
+    [self drainCommandQueue];
+}
+
+- (void)drainCommandQueue {
+    if (self.isProcessingCommands) return;
+    if (self.commandQueue.count == 0) return;
+    if (!self.peripheral || self.peripheral.state != CBPeripheralStateConnected || !self.rxCharacteristic) {
+        return;
+    }
+
+    self.isProcessingCommands = YES;
+    NSString *cmd = [self.commandQueue firstObject];
+    [self.commandQueue removeObjectAtIndex:0];
+    [self sendBleCommandNow:cmd];
+
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        weakSelf.isProcessingCommands = NO;
+        [weakSelf drainCommandQueue];
+    });
+}
+
+- (void)sendBleCommandNow:(NSString *)command {
     if (!command || command.length == 0) return;
     if (!self.peripheral || self.peripheral.state != CBPeripheralStateConnected || !self.rxCharacteristic) {
         NSString *js = [NSString stringWithFormat:@"window.onCommandStatus && window.onCommandStatus('%@', false, 'Chưa kết nối BLE');", [self escapeForJS:command]];
@@ -172,6 +225,23 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     [self evalJS:js];
 }
 
+- (void)sendInitialHandshakeIfReady {
+    if (self.handshakeSent) return;
+    if (!self.peripheral || self.peripheral.state != CBPeripheralStateConnected || !self.rxCharacteristic) return;
+
+    self.handshakeSent = YES;
+    [self.commandQueue removeAllObjects];
+
+    long nowSec = (long)[[NSDate date] timeIntervalSince1970];
+    [self enqueueCommand:[NSString stringWithFormat:@"TIME:%ld", nowSec] immediate:NO];
+    [self enqueueCommand:@"SHARE:PHONE" immediate:NO];
+    [self enqueueCommand:@"PWR:ACTIVE" immediate:NO];
+    // Đảm bảo tắt luồng CAN Live dư thừa khi mới mở app để telemetry ổn định, không cần bấm thủ công
+    [self enqueueCommand:@"CANLIVE:OFF" immediate:NO];
+}
+
+#pragma mark - Timers & JS Bridges
+
 - (void)setBleBadge:(NSString *)text connected:(BOOL)connected {
     self.lastBleStatusText = text;
     self.lastBleConnected = connected;
@@ -187,14 +257,44 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     [self evalJS:js];
 }
 
-// Giới hạn tốc độ log thô (~2 lần/giây) để WKWebView trên iPad Air 1 chạy mượt, không giật lag
+// Giới hạn tốc độ log thô (~1.6 lần/giây) để WKWebView trên iPad Air 1 chạy mượt
 - (void)sendRawDebugToJS:(NSString *)raw force:(BOOL)force {
     if (!raw || raw.length == 0) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    if (!force && (now - self.lastDebugPushSec) < 0.45) return;
+    if (!force && (now - self.lastDebugPushSec) < 0.60) return;
     self.lastDebugPushSec = now;
     NSString *snippet = raw.length > 260 ? [raw substringToIndex:260] : raw;
     NSString *js = [NSString stringWithFormat:@"window.onBleRawChunk && window.onBleRawChunk('%@');", [self escapeForJS:snippet]];
+    [self evalJS:js];
+}
+
+- (void)startTelemetryPushTimer {
+    [self.telemetryPushTimer invalidate];
+    // Đẩy dữ liệu đã gom sang JS đều đặn mỗi 0.20s (5 lần/giây) cho chuyển động nhịp nhàng
+    self.telemetryPushTimer = [NSTimer scheduledTimerWithTimeInterval:0.20
+                                                               target:self
+                                                             selector:@selector(pushPendingTelemetryNow)
+                                                             userInfo:nil
+                                                              repeats:YES];
+}
+
+- (void)stopTelemetryPushTimer {
+    [self.telemetryPushTimer invalidate];
+    self.telemetryPushTimer = nil;
+}
+
+- (void)pushPendingTelemetryNow {
+    if (!self.webLoaded || self.pendingTelemetry.count == 0) return;
+    NSDictionary *snapshot = [self.pendingTelemetry copy];
+    [self.pendingTelemetry removeAllObjects];
+
+    NSError *serErr = nil;
+    NSData *canonicalData = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:&serErr];
+    if (serErr || !canonicalData) return;
+    NSString *canonicalJson = [[NSString alloc] initWithData:canonicalData encoding:NSUTF8StringEncoding];
+    if (!canonicalJson) return;
+
+    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry(%@);", canonicalJson];
     [self evalJS:js];
 }
 
@@ -219,8 +319,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 - (void)scheduleFlushTimer {
     [self cancelFlushTimer];
-    // Sau 0.35s không thấy mảnh tiếp theo của cùng seq -> tự vớt toàn bộ key hợp lệ đẩy lên màn hình
-    self.flushTimer = [NSTimer scheduledTimerWithTimeInterval:0.35
+    // Sau 0.25s không thấy mảnh tiếp theo của cùng seq -> tự vớt toàn bộ key hợp lệ đúng 1 lần
+    self.flushTimer = [NSTimer scheduledTimerWithTimeInterval:0.25
                                                        target:self
                                                      selector:@selector(onFlushTimerFired)
                                                      userInfo:nil
@@ -238,6 +338,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
 }
 
+#pragma mark - CBCentralManagerDelegate
+
 - (void)startScan {
     if (self.centralManager.state == CBManagerStatePoweredOn) {
         [self setBleBadge:@"BLE: Đang quét..." connected:NO];
@@ -253,14 +355,21 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     } else {
         [self stopRssiTimer];
         [self cancelFlushTimer];
+        [self.commandQueue removeAllObjects];
+        self.isProcessingCommands = NO;
+        self.handshakeSent = NO;
         self.rxCharacteristic = nil;
+        self.txCharacteristic = nil;
         [self setBleBadge:@"BLE: Đang tắt" connected:NO];
     }
 }
 
 - (void)centralManager:(CBCentralManager *)central didDiscoverPeripheral:(CBPeripheral *)peripheral advertisementData:(NSDictionary *)advertisementData RSSI:(NSNumber *)RSSI {
     NSString *name = peripheral.name ?: advertisementData[CBAdvertisementDataLocalNameKey];
-    if ([name isEqualToString:kDeviceName] || peripheral.name == nil) {
+    NSArray<CBUUID *> *advServices = advertisementData[CBAdvertisementDataServiceUUIDsKey];
+    BOOL matchesService = [advServices containsObject:[CBUUID UUIDWithString:kServiceUUID]];
+
+    if ([name isEqualToString:kDeviceName] || matchesService || name == nil) {
         self.peripheral = peripheral;
         self.peripheral.delegate = self;
         [central stopScan];
@@ -271,8 +380,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 }
 
 - (void)centralManager:(CBCentralManager *)central didConnectPeripheral:(CBPeripheral *)peripheral {
+    self.handshakeSent = NO;
+    [self.commandQueue removeAllObjects];
+    self.isProcessingCommands = NO;
     [self setBleBadge:@"BLE: Đã nối" connected:YES];
     [self startRssiTimer];
+    [self startTelemetryPushTimer];
     [peripheral readRSSI];
     [peripheral discoverServices:@[[CBUUID UUIDWithString:kServiceUUID]]];
 }
@@ -280,14 +393,22 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     [self stopRssiTimer];
     [self cancelFlushTimer];
+    [self.commandQueue removeAllObjects];
+    self.isProcessingCommands = NO;
+    self.handshakeSent = NO;
     self.rxCharacteristic = nil;
+    self.txCharacteristic = nil;
     [self.rxDataBuffer setLength:0];
     [self.frameDataParts removeAllObjects];
+    [self.pendingTelemetry removeAllObjects];
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
+    self.currentFrameFlushed = NO;
     [self setBleBadge:@"BLE: Mất kết nối" connected:NO];
     [self startScan];
 }
+
+#pragma mark - CBPeripheralDelegate
 
 - (void)peripheral:(CBPeripheral *)peripheral didReadRSSI:(NSNumber *)RSSI error:(NSError *)error {
     if (!error && RSSI) {
@@ -304,30 +425,29 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)peripheral:(CBPeripheral *)peripheral didDiscoverCharacteristicsForService:(CBService *)service error:(NSError *)error {
     for (CBCharacteristic *c in service.characteristics) {
         if ([c.UUID isEqual:[CBUUID UUIDWithString:kTxCharUUID]]) {
+            self.txCharacteristic = c;
             [peripheral setNotifyValue:YES forCharacteristic:c];
         } else if ([c.UUID isEqual:[CBUUID UUIDWithString:kRxCharUUID]]) {
             self.rxCharacteristic = c;
             NSUInteger mtuPayload = [peripheral maximumWriteValueLengthForType:CBCharacteristicWriteWithoutResponse];
             [self setBleBadge:[NSString stringWithFormat:@"BLE: Đã nối • %luB", (unsigned long)mtuPayload] connected:YES];
-
-            // Khởi tạo phiên mượt giống Android, giãn cách 400ms giữa mỗi lệnh
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
-                    long nowSec = (long)[[NSDate date] timeIntervalSince1970];
-                    [self sendBleCommand:[NSString stringWithFormat:@"TIME:%ld", nowSec]];
-                }
-            });
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
-                    [self sendBleCommand:@"SHARE:PHONE"];
-                }
-            });
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
-                    [self sendBleCommand:@"PWR:ACTIVE"];
-                }
-            });
         }
+    }
+
+    // Fallback an toàn: nếu sau 1.0s delegate notify chưa kịp bắn nhưng đã có rxCharacteristic thì vẫn handshake
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf sendInitialHandshakeIfReady];
+    });
+}
+
+- (void)peripheral:(CBPeripheral *)peripheral didUpdateNotificationStateForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
+    if ([characteristic.UUID isEqual:[CBUUID UUIDWithString:kTxCharUUID]] && !error && characteristic.isNotifying) {
+        // Chỉ gửi TIME:/SHARE:PHONE/PWR:ACTIVE/CANLIVE:OFF sau khi Notify đã thực sự bật xong
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf sendInitialHandshakeIfReady];
+        });
     }
 }
 
@@ -425,7 +545,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 }
 
 - (void)flushPartialFrameParts {
-    if (self.frameDataParts.count == 0 || self.expectedFrameTotal <= 0) return;
+    if (self.currentFrameFlushed || self.frameDataParts.count == 0 || self.expectedFrameTotal <= 0) return;
 
     NSMutableArray<NSMutableData *> *runs = [NSMutableArray array];
     NSMutableData *currentRun = nil;
@@ -449,21 +569,17 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         [extracted addEntriesFromDictionary:[self extractKeyValuesFromText:runStr]];
     }
 
+    // Đánh dấu đã flush để không bao giờ đẩy trùng cùng một gói thiếu mảnh
+    self.currentFrameFlushed = YES;
     if (extracted.count > 0) {
         self.partialFrameCount++;
-        [self sendDictionaryToJS:extracted];
+        [self queueDictionaryForJS:extracted];
     }
 }
 
-- (void)sendDictionaryToJS:(NSDictionary *)dict {
+- (void)queueDictionaryForJS:(NSDictionary *)dict {
     if (!dict || dict.count == 0) return;
-    NSError *serErr = nil;
-    NSData *canonicalData = [NSJSONSerialization dataWithJSONObject:dict options:0 error:&serErr];
-    if (serErr || !canonicalData) return;
-    NSString *canonicalJson = [[NSString alloc] initWithData:canonicalData encoding:NSUTF8StringEncoding];
-    if (!canonicalJson) return;
-    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry(%@);", canonicalJson];
-    [self evalJS:js];
+    [self.pendingTelemetry addEntriesFromDictionary:dict];
 }
 
 #pragma mark - JSON forwarding & chunk reassembly
@@ -489,28 +605,28 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         NSDictionary *salvaged = [self extractKeyValuesFromText:cleanJson];
         if (salvaged.count > 0) {
             self.partialFrameCount++;
-            [self sendDictionaryToJS:salvaged];
+            [self queueDictionaryForJS:salvaged];
         }
         return;
     }
 
     self.assembledFrameCount++;
-    [self sendDictionaryToJS:(NSDictionary *)parsedObj];
+    [self queueDictionaryForJS:(NSDictionary *)parsedObj];
 }
 
 - (void)assembleChunkWithSeq:(NSInteger)seq index:(NSInteger)idx total:(NSInteger)total payloadData:(NSData *)payloadData {
     if (total <= 0 || total > 128 || idx < 0 || idx >= total) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
 
-    // Khi sang gói mới mà gói cũ bị thiếu mảnh -> vớt toàn bộ key hợp lệ của gói cũ đúng 1 lần
     if (seq != self.currentFrameSeq || total != self.expectedFrameTotal || (now - self.lastFrameStartSec) > 3.0) {
         [self cancelFlushTimer];
-        if (self.frameDataParts.count > 0) {
+        if (!self.currentFrameFlushed && self.frameDataParts.count > 0) {
             [self flushPartialFrameParts];
         }
         self.currentFrameSeq = seq;
         self.expectedFrameTotal = total;
         self.lastFrameStartSec = now;
+        self.currentFrameFlushed = NO;
         [self.frameDataParts removeAllObjects];
     }
 
@@ -531,6 +647,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         [self.frameDataParts removeAllObjects];
         self.currentFrameSeq = -1;
         self.expectedFrameTotal = 0;
+        self.currentFrameFlushed = NO;
 
         if (complete) {
             NSString *fullStr = [self decodeData:assembled];
@@ -538,8 +655,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                 [self forwardJsonLine:fullStr];
             }
         }
-    } else {
-        // Debounce 0.35s: không cần chờ CAN Live hay gói tiếp theo, tự vớt mượt 1 lần duy nhất
+    } else if (!self.currentFrameFlushed) {
         [self scheduleFlushTimer];
     }
 }
