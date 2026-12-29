@@ -7,7 +7,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-14]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,6 +30,7 @@ jobs:
 
           cp Info.plist build/Payload/EvoNeoMonitor.app/Info.plist
           cp -r www build/Payload/EvoNeoMonitor.app/www
+          cp icons/*.png build/Payload/EvoNeoMonitor.app/
 
           cd build
           zip -r ../EvoNeoMonitor.ipa Payload
@@ -32,5 +38,5 @@ jobs:
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EvoNeoMonitor-iOS12-IPA
+          name: EvoNeoMonitor-iOS12-IPA-${{ matrix.os }}
           path: EvoNeoMonitor.ipa
