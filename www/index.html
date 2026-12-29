@@ -2,21 +2,40 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>VinFast Evo Neo BLE Telemetry</title>
     <style>
         :root {
           --bg: #050608;
-          --card: rgba(20, 23, 31, 0.88);
-          --card-border: rgba(255, 255, 255, 0.08);
+          --card: rgba(20, 24, 33, 0.94);
+          --card-soft: rgba(255, 255, 255, 0.045);
+          --card-border: rgba(255, 255, 255, 0.09);
           --text-main: #F4F6FA;
-          --text-sub: #8A93A6;
+          --text-sub: #8E98AD;
           --accent: #00E676;
-          --accent-glow: rgba(0, 230, 118, 0.25);
-          --radius-xl: 28px;
-          --radius-lg: 22px;
+          --accent-glow: rgba(0, 230, 118, 0.24);
+          --btn-bg: rgba(255, 255, 255, 0.07);
+          --tab-bg: rgba(18, 22, 30, 0.96);
+          --raw-bg: rgba(0, 0, 0, 0.45);
+          --raw-text: #9EEAF9;
+          --radius-xl: 20px;
+          --radius-lg: 15px;
           --radius-pill: 999px;
-          --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        body.theme-pink {
+          --bg: #FFF5F9;
+          --card: #FFFFFF;
+          --card-soft: #FFF0F6;
+          --card-border: #F8D1E2;
+          --text-main: #3B2330;
+          --text-sub: #8A6176;
+          --accent: #EC4899;
+          --accent-glow: rgba(236, 72, 153, 0.20);
+          --btn-bg: #FFE4F0;
+          --tab-bg: #FFFFFF;
+          --raw-bg: #FFF0F6;
+          --raw-text: #9D174D;
         }
 
         * {
@@ -28,12 +47,26 @@
           user-select: none;
         }
 
-        body {
+        html, body {
           background-color: var(--bg);
           color: var(--text-main);
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          padding: 16px 14px 28px;
+          font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
           overflow-x: hidden;
+          min-height: 100%;
+        }
+
+        body {
+          padding: 28px 14px 20px;
+        }
+
+        .app-shell {
+          max-width: 1200px;
+          margin: 0 auto;
+        }
+
+        /* HEADER WRAPPER (DỌC: 2 HÀNG | NGANG IPAD: 1 HÀNG GỌN) */
+        .header-wrap {
+          margin-bottom: 10px;
         }
 
         .top-bar {
@@ -43,7 +76,17 @@
           justify-content: space-between;
           -webkit-align-items: center;
           align-items: center;
-          margin-bottom: 14px;
+          -webkit-flex-wrap: wrap;
+          flex-wrap: wrap;
+          margin-bottom: 8px;
+        }
+
+        .left-status {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-align-items: center;
+          align-items: center;
+          margin-bottom: 4px;
         }
 
         .status-pill {
@@ -51,21 +94,35 @@
           display: inline-flex;
           -webkit-align-items: center;
           align-items: center;
-          padding: 8px 14px;
+          padding: 7px 12px;
           border-radius: var(--radius-pill);
           background: var(--card);
           border: 1px solid var(--card-border);
-          font-size: 12.5px;
+          font-size: 12px;
           font-weight: 700;
+          white-space: nowrap;
         }
 
         .dot {
           width: 9px;
           height: 9px;
           border-radius: 50%;
-          margin-right: 8px;
+          margin-right: 7px;
           background: var(--accent);
           box-shadow: 0 0 10px var(--accent);
+        }
+
+        .meta-chip {
+          display: none;
+          margin-left: 6px;
+          padding: 6px 9px;
+          border-radius: var(--radius-pill);
+          background: var(--card-soft);
+          border: 1px solid var(--card-border);
+          font-size: 11px;
+          color: var(--text-sub);
+          font-weight: 600;
+          white-space: nowrap;
         }
 
         .right-actions {
@@ -73,95 +130,134 @@
           display: flex;
           -webkit-align-items: center;
           align-items: center;
+          margin-bottom: 4px;
         }
 
         .ble-badge {
-          padding: 7px 12px;
-          margin-right: 8px;
+          padding: 6px 11px;
+          margin-right: 6px;
           border-radius: var(--radius-pill);
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid var(--card-border);
+          background: rgba(255, 82, 82, 0.14);
+          border: 1px solid rgba(255, 82, 82, 0.35);
           font-size: 11.5px;
           font-weight: 700;
-          color: #FF5252;
+          color: #E53935;
           cursor: pointer;
+          white-space: nowrap;
         }
         .ble-badge.connected {
-          color: #00E676;
-          background: rgba(0, 230, 118, 0.12);
-          border-color: rgba(0, 230, 118, 0.3);
+          color: #00C853;
+          background: rgba(0, 200, 83, 0.14);
+          border-color: rgba(0, 200, 83, 0.35);
         }
 
-        .btn-history {
-          background: rgba(255, 255, 255, 0.07);
+        .btn-top {
+          background: var(--btn-bg);
           border: 1px solid var(--card-border);
           color: var(--text-main);
-          padding: 8px 14px;
+          padding: 6px 11px;
           border-radius: var(--radius-pill);
+          font-size: 11.5px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        /* 4-TAB BAR */
+        .tab-bar {
+          display: -webkit-flex;
+          display: flex;
+          background: var(--tab-bg);
+          border: 1px solid var(--card-border);
+          border-radius: var(--radius-pill);
+          padding: 4px;
+        }
+        .tab-btn {
+          -webkit-flex: 1;
+          flex: 1;
+          background: transparent;
+          border: none;
+          color: var(--text-sub);
+          padding: 8px 8px;
+          border-radius: var(--radius-pill);
+          font-size: 12px;
+          font-weight: 700;
+          text-align: center;
+          white-space: nowrap;
+        }
+        .tab-btn.active {
+          background: var(--accent);
+          color: #050608;
+        }
+        body.theme-pink .tab-btn.active { color: #FFFFFF; }
+
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        /* TOAST */
+        .toast-bar {
+          display: none;
+          position: fixed;
+          left: 50%;
+          bottom: 20px;
+          -webkit-transform: translateX(-50%);
+          transform: translateX(-50%);
+          background: rgba(15, 19, 27, 0.94);
+          color: #FFFFFF;
+          padding: 9px 16px;
+          border-radius: 999px;
           font-size: 12.5px;
           font-weight: 600;
+          z-index: 120;
+          border: 1px solid rgba(255,255,255,0.16);
         }
+        .toast-bar.show { display: block; }
 
+        /* COCKPIT WRAPPER (DỌC: CHỒNG | NGANG: HERO TRÁI + 8 THẺ PHẢI) */
+        .cockpit-top {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
+        }
+        .cockpit-hero { width: 100%; }
+        .cockpit-metrics { width: 100%; }
+
+        .cockpit-bottom {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
+        }
+        .bottom-cells { width: 100%; margin-bottom: 10px; }
+        .bottom-charts { width: 100%; }
+
+        /* HERO CARD */
         .hero-card {
           position: relative;
-          background: radial-gradient(circle at 50% 42%, var(--accent-glow) 0%, rgba(15, 18, 25, 0.94) 72%);
+          background: radial-gradient(circle at 26% 50%, var(--accent-glow) 0%, var(--card) 72%);
           border: 1px solid var(--card-border);
           border-radius: var(--radius-xl);
-          padding: 18px 18px 20px;
-          margin-bottom: 14px;
+          padding: 14px 16px;
+          margin-bottom: 10px;
           overflow: hidden;
         }
-
-        .energy-aura {
-          position: absolute;
-          top: 18%;
-          left: 50%;
-          width: 230px;
-          height: 130px;
-          -webkit-transform: translateX(-50%) scale(1);
-          transform: translateX(-50%) scale(1);
-          border-radius: 50%;
-          background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-          -webkit-filter: blur(18px);
-          filter: blur(18px);
-          opacity: 0;
-          pointer-events: none;
+        .hero-layout {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
         }
-
-        .hero-card.is-charging .energy-aura,
-        .hero-card.is-regen .energy-aura {
-          opacity: 1;
-          -webkit-animation: auraPulse 2s ease-in-out infinite;
-          animation: auraPulse 2s ease-in-out infinite;
-        }
-
-        @-webkit-keyframes auraPulse {
-          0%, 100% { -webkit-transform: translateX(-50%) scale(0.92); opacity: 0.55; }
-          50%      { -webkit-transform: translateX(-50%) scale(1.15); opacity: 1; }
-        }
-        @keyframes auraPulse {
-          0%, 100% { transform: translateX(-50%) scale(0.92); opacity: 0.55; }
-          50%      { transform: translateX(-50%) scale(1.15); opacity: 1; }
-        }
-
         .bike-wrap {
-          position: relative;
-          height: 165px;
+          height: 124px;
           display: -webkit-flex;
           display: flex;
           -webkit-align-items: center;
           align-items: center;
           -webkit-justify-content: center;
           justify-content: center;
-          margin: 2px 0 8px;
+          margin-bottom: 6px;
         }
-
-        .bike-img {
-          max-height: 158px;
-          max-width: 88%;
-          object-fit: contain;
-        }
-
+        .bike-img { max-height: 120px; max-width: 92%; object-fit: contain; }
         .hero-main-row {
           display: -webkit-flex;
           display: flex;
@@ -169,533 +265,285 @@
           justify-content: space-between;
           -webkit-align-items: flex-end;
           align-items: flex-end;
-          margin-top: 4px;
         }
-        .big-metric { font-size: 44px; font-weight: 800; line-height: 1; letter-spacing: -1px; }
-        .big-unit { font-size: 16px; font-weight: 600; color: var(--text-sub); margin-left: 3px; }
+        .big-metric { font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -1.5px; }
+        .big-unit { font-size: 16px; font-weight: 700; color: var(--text-sub); margin-left: 3px; }
         .sub-badge { text-align: right; }
-        .sub-badge .label { font-size: 11px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.6px; }
-        .sub-badge .val { font-size: 20px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+        .sub-badge .label { font-size: 10px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.4px; }
+        .sub-badge .val { font-size: 20px; font-weight: 800; color: var(--accent); margin-top: 2px; }
 
         .progress-track {
-          width: 100%;
-          height: 12px;
-          background: rgba(255, 255, 255, 0.07);
-          border-radius: var(--radius-pill);
-          margin-top: 14px;
-          overflow: hidden;
+          width: 100%; height: 10px; background: var(--card-soft);
+          border-radius: var(--radius-pill); margin-top: 10px; overflow: hidden;
+          border: 1px solid var(--card-border);
         }
         .progress-fill {
-          height: 100%;
-          width: 0%;
-          border-radius: var(--radius-pill);
+          height: 100%; width: 0%; border-radius: var(--radius-pill);
           background: linear-gradient(90deg, #00B0FF, var(--accent));
-          box-shadow: 0 0 14px var(--accent-glow);
-          -webkit-transition: width 0.55s ease;
-          transition: width 0.55s ease;
+          -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
         }
 
-        /* Grid thay bằng table/float-safe flex cho iOS 12 */
-        .grid-2 {
-          display: -webkit-flex;
-          display: flex;
-          -webkit-flex-wrap: wrap;
-          flex-wrap: wrap;
-          margin: 0 -6px 6px;
+        .quick-strip {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 8px -3px 0;
         }
-        .card-wrap {
-          width: 50%;
-          padding: 0 6px 12px;
+        .quick-item { width: 25%; padding: 0 3px; }
+        .quick-box {
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 10px; padding: 5px 5px; text-align: center;
         }
-        .card {
-          background: var(--card);
-          border: 1px solid var(--card-border);
-          border-radius: var(--radius-lg);
-          padding: 15px;
-          height: 100%;
+        .quick-lbl { font-size: 9px; color: var(--text-sub); text-transform: uppercase; font-weight: 700; }
+        .quick-val { font-size: 12.5px; font-weight: 800; margin-top: 1px; }
+
+        /* GRIDS & CARDS */
+        .metrics-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -4px;
         }
+        .card-wrap { width: 50%; padding: 0 4px 8px; }
+        .card, .card-full {
+          background: var(--card); border: 1px solid var(--card-border);
+          border-radius: var(--radius-lg); padding: 11px 12px; height: 100%;
+        }
+        .card-full { margin-bottom: 10px; height: auto; }
+
         .card-title {
-          font-size: 11.5px;
-          color: var(--text-sub);
-          font-weight: 600;
-          margin-bottom: 6px;
-          display: -webkit-flex;
-          display: flex;
-          -webkit-justify-content: space-between;
-          justify-content: space-between;
+          font-size: 10px; color: var(--text-sub); font-weight: 700;
+          text-transform: uppercase; letter-spacing: 0.25px; margin-bottom: 4px;
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center;
         }
-        .card-value { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
-        .card-sub { font-size: 11.5px; color: var(--text-sub); margin-top: 4px; }
+        .card-tag { font-size: 9.5px; font-weight: 700; color: var(--accent); }
+        .card-value { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.15; }
+        .card-sub { font-size: 10.5px; color: var(--text-sub); margin-top: 3px; line-height: 1.3; }
 
-        .card-full {
-          background: var(--card);
+        .kv-row {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 10.5px; margin-top: 4px; padding-top: 4px;
+          border-top: 1px solid var(--card-border);
+        }
+        .kv-k { color: var(--text-sub); }
+        .kv-v { font-weight: 700; color: var(--text-main); }
+
+        /* CHARTS */
+        .section-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -4px;
+        }
+        .section-col { width: 100%; padding: 0 4px 8px; }
+        .spark-wrap {
+          margin-top: 5px; background: var(--card-soft);
+          border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 8px 3px;
+        }
+        .spark-meta {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 10px; color: var(--text-sub); margin-bottom: 2px;
+        }
+
+        /* 21-CELL GRID */
+        .cell-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 6px -2.5px 0;
+        }
+        .cell-item { width: 14.28%; padding: 0 2.5px 5px; }
+        .cell-box {
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 8px; padding: 5px 2px; text-align: center;
+        }
+        .cell-box.is-max { border-color: rgba(0, 200, 83, 0.7); background: rgba(0, 200, 83, 0.14); }
+        .cell-box.is-min { border-color: rgba(255, 82, 82, 0.7); background: rgba(255, 82, 82, 0.14); }
+        .cell-id { font-size: 8.5px; color: var(--text-sub); font-weight: 700; }
+        .cell-v { font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+        .cell-bar-track {
+          width: 100%; height: 3px; background: var(--card-border); border-radius: 4px; margin-top: 3px; overflow: hidden;
+        }
+        .cell-bar-fill { height: 100%; width: 0%; background: #00B0FF; }
+        .cell-box.is-max .cell-bar-fill { background: #00C853; }
+        .cell-box.is-min .cell-bar-fill { background: #FF5252; }
+        .cell-empty-note {
+          font-size: 11px; color: var(--text-sub); margin-top: 6px; padding: 10px;
+          background: var(--card-soft); border-radius: 10px; border: 1px dashed var(--card-border);
+        }
+
+        /* SPLIT 2-COL CHO TAB 1 / TAB 3 */
+        .split-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -5px;
+        }
+        .split-col { width: 100%; padding: 0 5px 10px; }
+
+        /* CONTROL BUTTONS */
+        .btn-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 8px -4px 0;
+        }
+        .btn-col { width: 33.333%; padding: 0 4px 6px; }
+        .btn-col.half { width: 50%; }
+        .btn-col.qtr { width: 25%; }
+        .ctrl-btn {
+          width: 100%; border: none; border-radius: 12px; padding: 12px 6px;
+          font-size: 12.5px; font-weight: 800; color: #FFFFFF; cursor: pointer; text-align: center;
+        }
+        .ctrl-btn.blue { background: #0EA5E9; }
+        .ctrl-btn.green { background: #10B981; }
+        .ctrl-btn.red { background: #F43F5E; }
+        .ctrl-btn.purple { background: #7C3AED; }
+        .ctrl-btn.amber { background: #F59E0B; color: #111827; }
+        .ctrl-btn.slate { background: #475569; }
+        .ctrl-btn.pink { background: #EC4899; }
+
+        .badge-state {
+          display: inline-block; padding: 3px 10px; border-radius: 999px;
+          font-size: 10.5px; font-weight: 800; background: var(--card-soft);
           border: 1px solid var(--card-border);
-          border-radius: var(--radius-lg);
-          padding: 15px 18px;
-          margin-bottom: 12px;
         }
-        .cell-row {
-          display: -webkit-flex;
-          display: flex;
-          -webkit-justify-content: space-between;
-          justify-content: space-between;
-          margin-top: 10px;
-          padding-top: 10px;
-          border-top: 1px solid rgba(255, 255, 255, 0.06);
-          font-size: 13px;
+        .badge-state.on {
+          background: rgba(16, 185, 129, 0.18); color: #10B981;
+          border-color: rgba(16, 185, 129, 0.45);
         }
 
-        /* MODAL LỊCH SỬ SẠC */
-        .modal-backdrop {
-          position: fixed;
-          top: 0; right: 0; bottom: 0; left: 0;
-          background: rgba(0, 0, 0, 0.84);
-          display: -webkit-flex;
-          display: flex;
-          -webkit-align-items: flex-end;
-          align-items: flex-end;
-          opacity: 0;
-          pointer-events: none;
-          -webkit-transition: opacity 0.3s ease;
-          transition: opacity 0.3s ease;
-          z-index: 99;
+        /* CHARGE HISTORY */
+        .history-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -5px;
         }
-        .modal-backdrop.open { opacity: 1; pointer-events: auto; }
-
-        .modal-sheet {
-          width: 100%;
-          max-height: 82vh;
-          background: #0F1219;
-          border-top-left-radius: 28px;
-          border-top-right-radius: 28px;
-          border-top: 1px solid rgba(255, 255, 255, 0.14);
-          padding: 20px 16px 32px;
-          overflow-y: auto;
-          -webkit-overflow-scrolling: touch;
-        }
-
-        .modal-header {
-          display: -webkit-flex;
-          display: flex;
-          -webkit-justify-content: space-between;
-          justify-content: space-between;
-          -webkit-align-items: center;
-          align-items: center;
-          padding-bottom: 14px;
-          margin-bottom: 12px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        .btn-clear {
-          background: rgba(255, 82, 82, 0.12);
-          border: 1px solid rgba(255, 82, 82, 0.28);
-          color: #FF5252;
-          padding: 7px 13px;
-          border-radius: 999px;
-          font-size: 12px;
-          font-weight: 600;
-          margin-right: 8px;
-        }
-
+        .history-item-wrap { width: 100%; padding: 0 5px 10px; }
         .history-card {
-          background: #171B26;
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          border-radius: 20px;
-          padding: 14px;
-          margin-bottom: 12px;
+          background: var(--card); border: 1px solid var(--card-border);
+          border-radius: 15px; padding: 12px; height: 100%;
         }
         .hc-top {
-          display: -webkit-flex;
-          display: flex;
-          -webkit-justify-content: space-between;
-          justify-content: space-between;
-          -webkit-align-items: center;
-          align-items: center;
-          margin-bottom: 10px;
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center; margin-bottom: 8px;
         }
         .hc-badge {
-          background: rgba(0, 230, 118, 0.14);
-          color: #00E676;
-          font-size: 11.5px;
-          font-weight: 700;
-          padding: 4px 10px;
-          border-radius: 999px;
+          background: rgba(0, 200, 83, 0.15); color: #00C853;
+          font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
         }
-        .hc-time { font-size: 12px; color: #8A93A6; font-weight: 500; }
-        .hc-grid { display: -webkit-flex; display: flex; margin: 0 -4px; }
-        .hc-col { width: 33.33%; padding: 0 4px; }
+        .hc-time { font-size: 11.5px; color: var(--text-sub); }
+        .hc-grid { display: -webkit-flex; display: flex; margin: 0 -3px; }
+        .hc-col { width: 33.33%; padding: 0 3px; }
         .hc-box {
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.05);
-          border-radius: 14px;
-          padding: 9px 8px;
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 10px; padding: 7px 6px;
         }
-        .hc-box-lbl { font-size: 10px; color: #8A93A6; margin-bottom: 4px; text-transform: uppercase; }
-        .hc-box-val { font-size: 13px; font-weight: 700; color: #F4F6FA; }
-        .hc-box-sub { font-size: 10.5px; color: #8A93A6; margin-top: 2px; }
-    </style>
-</head>
-<body>
+        .hc-box-lbl { font-size: 9px; color: var(--text-sub); margin-bottom: 2px; text-transform: uppercase; }
+        .hc-box-val { font-size: 12.5px; font-weight: 800; }
+        .hc-box-sub { font-size: 10px; color: var(--text-sub); margin-top: 1px; }
 
-<div class="top-bar">
-    <div class="status-pill">
-        <span class="dot" id="statusDot"></span>
-        <span id="vehicleStateText">CHỜ BLE XE</span>
-    </div>
-    <div class="right-actions">
-        <span class="ble-badge" id="bleBadge" onclick="connectBLE()">BLE: Mất</span>
-        <button class="btn-history" onclick="openHistory()">Lịch sử</button>
-    </div>
-</div>
-
-<div class="hero-card" id="heroCard">
-    <div class="energy-aura"></div>
-    <div class="bike-wrap">
-        <img src="evo_neo_black.png" alt="VinFast Evo Neo" class="bike-img" onerror="this.style.opacity=0.15">
-    </div>
-
-    <div class="hero-main-row">
-        <div>
-            <div class="big-metric">
-                <span id="mainBigVal">0</span><span class="big-unit" id="mainBigUnit">%</span>
-            </div>
-            <div class="card-sub" id="heroSubText">Thiết bị BLE: EvoNeo-BMS</div>
-        </div>
-
-        <div class="sub-badge">
-            <div class="label" id="rightBadgeLabel">QUÃNG ĐƯỜNG</div>
-            <div class="val" id="rightBadgeVal">-- km</div>
-        </div>
-    </div>
-
-    <div class="progress-track">
-        <div class="progress-fill" id="mainProgressBar"></div>
-    </div>
-</div>
-
-<div class="grid-2">
-    <div class="card-wrap">
-        <div class="card">
-            <div class="card-title"><span>CÔNG SUẤT</span><span id="powerStateTag">IDLE</span></div>
-            <div class="card-value" id="powerVal">0 W</div>
-            <div class="card-sub"><span id="voltVal">0.00 V</span> • <span id="currVal">0.0 A</span></div>
-        </div>
-    </div>
-    <div class="card-wrap">
-        <div class="card">
-            <div class="card-title"><span id="card2Title">ĐÃ NẠP PHIÊN NÀY</span></div>
-            <div class="card-value" id="card2Val">0 Wh</div>
-            <div class="card-sub" id="card2Sub">0.00 Ah • SOH 100%</div>
-        </div>
-    </div>
-    <div class="card-wrap">
-        <div class="card">
-            <div class="card-title"><span>ĐỘ LỆCH CELL</span><span id="cellPosTag">#1 / #1</span></div>
-            <div class="card-value" id="deltaVal">0 mV</div>
-            <div class="card-sub"><span id="cellMinMaxVal">3.30V – 3.30V</span></div>
-        </div>
-    </div>
-    <div class="card-wrap">
-        <div class="card">
-            <div class="card-title"><span>NHIỆT ĐỘ HỆ THỐNG</span></div>
-            <div class="card-value"><span id="tempBatVal">--</span>°C</div>
-            <div class="card-sub">BMS: <span id="tempBmsVal">--</span>°C • <span id="cycleVal">0</span> chu kỳ</div>
-        </div>
-    </div>
-</div>
-
-<div class="card-full">
-    <div class="card-title">
-        <span>TRẠNG THÁI PIN LFP 21S</span>
-        <span id="stageBadge" style="color: var(--accent);">ỔN ĐỊNH</span>
-    </div>
-    <div class="cell-row">
-        <span>Năng lượng còn: <strong id="usableWhVal">0 Wh</strong></span>
-        <span>Hành trình Trip: <strong id="tripVal">0.0 km</strong></span>
-    </div>
-</div>
-
-<!-- MODAL LỊCH SỬ CÁC LẦN SẠC -->
-<div class="modal-backdrop" id="historyModal" onclick="closeHistory()">
-    <div class="modal-sheet" onclick="event.stopPropagation()">
-        <div class="modal-header">
-            <div>
-                <h3 style="font-size:18px; font-weight:700;">Lịch sử các lần sạc</h3>
-                <div style="font-size:12px; color:#8A93A6; margin-top:2px;" id="historySummary">Tổng cộng 0 phiên</div>
-            </div>
-            <div style="display:-webkit-flex; display:flex;">
-                <button class="btn-clear" onclick="clearHistory()">Xóa hết</button>
-                <button class="btn-history" onclick="closeHistory()">Đóng</button>
-            </div>
-        </div>
-        <div id="historyList"></div>
-    </div>
-</div>
-
-<script>
-    function connectBLE() {
-      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bleConnect) {
-        window.webkit.messageHandlers.bleConnect.postMessage("connect");
-      } else {
-        window.updateBleStatus("Đang chờ CoreBluetooth...", false);
-      }
-    }
-
-    window.updateBleStatus = function(text, isConnected) {
-      var badge = document.getElementById('bleBadge');
-      badge.innerText = text;
-      if (isConnected) {
-        badge.classList.add('connected');
-      } else {
-        badge.classList.remove('connected');
-      }
-    };
-
-    var isChargingSession = false;
-    var sessionStartWh = 0;
-    var sessionStartSoc = 0;
-    var sessionStartTime = null;
-    var sessionStartTimestamp = 0;
-    var emaChargePowerW = 0;
-    var lockedEtaSeconds = null;
-
-    setInterval(function() {
-      if (isChargingSession && lockedEtaSeconds !== null && lockedEtaSeconds > 0) {
-        lockedEtaSeconds--;
-        document.getElementById('rightBadgeVal').innerText = formatEta(lockedEtaSeconds);
-      }
-    }, 1000);
-
-    function formatEta(sec) {
-      if (!sec || sec <= 0) return "Sắp đầy";
-      var h = Math.floor(sec / 3600);
-      var m = Math.floor((sec % 3600) / 60);
-      return h > 0 ? (h + "g " + m + "p") : (m + " phút");
-    }
-
-    window.updateTelemetry = function(rawJson) {
-      var d;
-      try {
-        d = (typeof rawJson === 'string') ? JSON.parse(rawJson) : rawJson;
-      } catch (e) {
-        return;
-      }
-
-      var hero = document.getElementById('heroCard');
-      var dot = document.getElementById('statusDot');
-      var stateText = document.getElementById('vehicleStateText');
-      var root = document.documentElement;
-
-      // Đồng bộ cả key kiểu WiFi (v_state, p_state, spd...) lẫn kiểu BLE dashboard (status, speedKmh...)
-      var vState = d.v_state || d.status || 'OFF';
-      var pState = d.p_state || (d.current < -1 ? 'CHARGING' : (d.current < 0 ? 'REGEN' : 'DISCHARGING'));
-      var soc = Number(d.soc || 0);
-      var soh = Number(d.soh || 100);
-      var volt = Number(d.volt !== undefined ? d.volt : (d.voltage || 0));
-      var curr = Number(d.curr !== undefined ? d.curr : (d.current || 0));
-      var pwr = Number(d.pwr !== undefined ? d.pwr : (d.power || 0));
-      var spd = Number(d.spd !== undefined ? d.spd : (d.speedKmh || 0));
-      var wh = Number(d.wh !== undefined ? d.wh : Math.round(2000 * (soc / 100)));
-      var rng = Number(d.rng !== undefined ? d.rng : (soc * 0.65));
-      var cDel = Number(d.c_del !== undefined ? d.c_del : Math.round((d.cellDiff || 0) * 1000));
-      var cMin = Number(d.c_min !== undefined ? d.c_min : (d.cellMin || 0));
-      var cMax = Number(d.c_max !== undefined ? d.c_max : (d.cellMax || 0));
-      var cMinId = d.c_min_id || d.cellMinIndex || 1;
-      var cMaxId = d.c_max_id || d.cellMaxIndex || 1;
-      var tBat = d.t_bat !== undefined ? d.t_bat : (d.tempCell !== undefined ? d.tempCell : '--');
-      var tBms = d.t_bms !== undefined ? d.t_bms : (d.tempPCB !== undefined ? d.tempPCB : '--');
-      var cyc = d.cyc !== undefined ? d.cyc : (d.cycles || 0);
-      var trip = Number(d.trip || 0);
-      var sag = Number(d.sag || 0);
-      var ah = Number(d.ah !== undefined ? d.ah : (wh / Math.max(48, volt || 67.2)));
-
-      var stateMap = {
-        'OFF':         { label: 'XE ĐÃ TẮT KHÓA',   color: '#607D8B', glow: 'rgba(96,125,139,0.15)' },
-        'CHARGING':    { label: 'ĐANG CẮM SẠC',     color: '#00E676', glow: 'rgba(0,230,118,0.28)' },
-        'P_KICKSTAND': { label: 'P / CHÂN CHỐNG',   color: '#FFB300', glow: 'rgba(255,179,0,0.22)' },
-        'P_PARK':      { label: 'P (ĐỖ XE)',        color: '#90A4AE', glow: 'rgba(144,164,174,0.18)' },
-        'READY':       { label: 'READY • SẴN SÀNG', color: '#00E5FF', glow: 'rgba(0,229,255,0.25)' },
-        'ECO':         { label: 'ECO • TIẾT KIỆM',  color: '#00E676', glow: 'rgba(0,230,118,0.25)' },
-        'SPORT':       { label: 'SPORT • THỂ THAO', color: '#FF6D00', glow: 'rgba(255,109,0,0.30)' }
-      };
-
-      var st = stateMap[vState] || stateMap['READY'];
-      stateText.innerText = st.label;
-      dot.style.background = st.color;
-      dot.style.boxShadow = '0 0 12px ' + st.color;
-      root.style.setProperty('--accent', st.color);
-      root.style.setProperty('--accent-glow', st.glow);
-
-      hero.classList.remove('is-charging', 'is-regen', 'is-moving');
-
-      if (pState === 'CHARGING') {
-        hero.classList.add('is-charging');
-        if (!isChargingSession) {
-          isChargingSession = true;
-          sessionStartWh = wh;
-          sessionStartSoc = soc;
-          sessionStartTimestamp = Date.now();
-          var now = new Date();
-          sessionStartTime = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
-          emaChargePowerW = Math.abs(pwr);
-        } else {
-          emaChargePowerW = (emaChargePowerW * 0.85) + (Math.abs(pwr) * 0.15);
+        /* RAW / CAN */
+        .raw-pre {
+          font-family: Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4;
+          color: var(--raw-text); background: var(--raw-bg);
+          border: 1px solid var(--card-border); border-radius: 11px;
+          padding: 10px; margin-top: 8px; white-space: pre-wrap; word-break: break-all;
+          max-height: 280px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+          -webkit-user-select: text; user-select: text;
         }
 
-        var missingWh = Math.max(0, (2000 * (soh / 100)) - wh);
-        var calcEtaSec = emaChargePowerW > 50 ? Math.round((missingWh / emaChargePowerW) * 3600 * 1.12) : 0;
-        if (lockedEtaSeconds === null || calcEtaSec < lockedEtaSeconds) {
-          lockedEtaSeconds = calcEtaSec;
+        /* =====================================================
+           IPAD DỌC (768x1024)
+           ===================================================== */
+        @media (min-width: 700px) and (orientation: portrait) {
+          body { padding: 30px 16px 20px; }
+          .meta-chip { display: inline-block; }
+          .hero-layout { -webkit-flex-direction: row; flex-direction: row; -webkit-align-items: center; align-items: center; }
+          .bike-wrap { width: 38%; height: 152px; margin-bottom: 0; padding-right: 14px; }
+          .bike-img { max-height: 148px; }
+          .hero-info { width: 62%; }
+          .big-metric { font-size: 54px; }
+          .sub-badge .val { font-size: 24px; }
+          .card-wrap { width: 25%; }
+          .section-col.half { width: 50%; }
+          .split-col.half { width: 50%; }
+          .history-item-wrap { width: 50%; }
         }
 
-        var chargedWh = Math.max(0, wh - sessionStartWh);
-        document.getElementById('mainBigVal').innerText = soc.toFixed(1);
-        document.getElementById('mainBigUnit').innerText = '%';
-        document.getElementById('heroSubText').innerText = 'Dự kiến đi được ~' + rng.toFixed(0) + ' km';
-        document.getElementById('rightBadgeLabel').innerText = 'THỜI GIAN ĐẦY';
-        document.getElementById('mainProgressBar').style.width = Math.min(100, soc) + '%';
+        /* =====================================================
+           IPAD AIR 1 XOAY NGANG (1024x768) — TAPLO BUỒNG LÁI
+           Hiển thị trọn vẹn không cần cuộn!
+           ===================================================== */
+        @media (min-width: 760px) and (orientation: landscape) {
+          body { padding: 24px 14px 10px; }
 
-        document.getElementById('card2Title').innerText = 'ĐÃ NẠP PHIÊN NÀY';
-        document.getElementById('card2Val').innerText = '+' + chargedWh.toFixed(0) + ' Wh';
-        document.getElementById('card2Sub').innerText = 'Từ ' + sessionStartSoc.toFixed(0) + '% • SOH ' + soh + '%';
+          /* Header & 4 tab gọn trên 1 hàng */
+          .header-wrap {
+            display: -webkit-flex;
+            display: flex;
+            -webkit-align-items: center;
+            align-items: center;
+            -webkit-justify-content: space-between;
+            justify-content: space-between;
+            margin-bottom: 8px;
+          }
+.top-bar {
+            display: -webkit-flex;
+            display: flex;
+            -webkit-flex-wrap: nowrap;
+            flex-wrap: nowrap;
+            width: 100%;
+            margin-bottom: 0;
+          }
+          .left-status { margin-bottom: 0; margin-right: 8px; }
+          .meta-chip.clock-only { display: inline-block; }
+          .tab-bar-slot {
+            -webkit-flex: 1;
+            flex: 1;
+            max-width: 440px;
+            margin: 0 8px;
+          }
+          .tab-btn { padding: 6px 8px; font-size: 11.5px; }
+          .right-actions { margin-bottom: 0; }
 
-        document.getElementById('stageBadge').innerText = (soc >= 92 && Math.abs(curr) < 3.5)
-          ? 'SẠC ÁP KHÔNG ĐỔI (CV)'
-          : 'SẠC DÒNG TIÊU CHUẨN (CC)';
-      } else {
-        if (isChargingSession) {
-          var endNow = new Date();
-          var endTimeStr = ('0' + endNow.getHours()).slice(-2) + ':' + ('0' + endNow.getMinutes()).slice(-2);
-          var durationMin = Math.max(1, Math.round((Date.now() - sessionStartTimestamp) / 60000));
-          saveChargeHistory(sessionStartTime, endTimeStr, durationMin, sessionStartSoc, soc, Math.max(0, wh - sessionStartWh));
-          isChargingSession = false;
-          lockedEtaSeconds = null;
-        }
+          /* Buồng lái Tab 0: Hero trái (33%) + 8 thẻ phải (67%) */
+          .cockpit-top {
+            -webkit-flex-direction: row;
+            flex-direction: row;
+            -webkit-align-items: stretch;
+            align-items: stretch;
+            margin: 0 -4px 8px;
+          }
+          .cockpit-hero {
+            width: 33%;
+            padding: 0 4px;
+            display: -webkit-flex;
+            display: flex;
+          }
+          .cockpit-metrics {
+            width: 67%;
+            padding: 0 4px;
+          }
+          .hero-card {
+            width: 100%;
+            margin-bottom: 0;
+            padding: 10px 12px;
+            display: -webkit-flex;
+            display: flex;
+            -webkit-flex-direction: column;
+            flex-direction: column;
+            -webkit-justify-content: space-between;
+            justify-content: space-between;
+          }
+          .bike-wrap { height: 96px; margin-bottom: 4px; }
+          .bike-img { max-height: 92px; }
+          .big-metric { font-size: 40px; }
+          .sub-badge .val { font-size: 18px; }
+          .progress-track { margin-top: 7px; height: 8px; }
+          .quick-item { width: 50%; padding-bottom: 4px; }
+          .quick-strip { margin-top: 6px; }
+          .quick-box { padding: 4px 5px; }
 
-        if (pState === 'REGEN') hero.classList.add('is-regen');
-        if (spd > 1.0) hero.classList.add('is-moving');
-
-        if (spd > 0.5) {
-          document.getElementById('mainBigVal').innerText = spd.toFixed(0);
-          document.getElementById('mainBigUnit').innerText = 'km/h';
-          document.getElementById('heroSubText').innerText = 'Pin còn ' + soc.toFixed(1) + '% (' + wh + ' Wh)';
-        } else {
-          document.getElementById('mainBigVal').innerText = soc.toFixed(1);
-          document.getElementById('mainBigUnit').innerText = '%';
-          document.getElementById('heroSubText').innerText = 'Sụt áp tải: ' + sag.toFixed(2) + ' V • SOH ' + soh + '%';
-        }
-
-        document.getElementById('rightBadgeLabel').innerText = 'CÒN ĐI ĐƯỢC';
-        document.getElementById('rightBadgeVal').innerText = rng.toFixed(1) + ' km';
-        document.getElementById('mainProgressBar').style.width = Math.min(100, soc) + '%';
-
-        document.getElementById('card2Title').innerText = 'QUÃNG ĐƯỜNG CÒN LẠI';
-        document.getElementById('card2Val').innerText = rng.toFixed(1) + ' km';
-        document.getElementById('card2Sub').innerText = ah.toFixed(1) + ' Ah • SOH ' + soh + '%';
-        document.getElementById('stageBadge').innerText = pState === 'REGEN' ? 'PHANH TÁI SINH' : 'BÌNH THƯỜNG';
-      }
-
-      var pwrLabelMap = { 'CHARGING': 'ĐANG SẠC', 'REGEN': 'TÁI SINH', 'DISCHARGING': 'TIÊU THỤ', 'IDLE': 'ĐỨNG YÊN', 'OFF': 'TẮT' };
-      document.getElementById('powerStateTag').innerText = pwrLabelMap[pState] || pState;
-      document.getElementById('powerVal').innerText = (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W';
-      document.getElementById('voltVal').innerText = volt.toFixed(2) + ' V';
-      document.getElementById('currVal').innerText = (curr > 0 ? '+' : '') + curr.toFixed(1) + ' A';
-
-      document.getElementById('deltaVal').innerText = cDel + ' mV';
-      document.getElementById('cellPosTag').innerText = 'Cao #' + cMaxId + ' | Thấp #' + cMinId;
-      document.getElementById('cellMinMaxVal').innerText = cMin.toFixed(3) + 'V – ' + cMax.toFixed(3) + 'V';
-
-      document.getElementById('tempBatVal').innerText = tBat;
-      document.getElementById('tempBmsVal').innerText = tBms;
-      document.getElementById('cycleVal').innerText = cyc;
-      document.getElementById('usableWhVal').innerText = wh + ' Wh';
-      document.getElementById('tripVal').innerText = trip.toFixed(2) + ' km';
-
-      window.updateBleStatus('BLE: Đã nối', true);
-    };
-
-    function saveChargeHistory(startTime, endTime, durationMin, startSoc, endSoc, addedWh) {
-      if (addedWh < 15) return;
-      var list = JSON.parse(localStorage.getItem('evoneo_charge_logs') || '[]');
-      var avgPower = durationMin > 0 ? Math.round((addedWh * 60) / durationMin) : 0;
-      var dt = new Date();
-      var dateStr = ('0' + dt.getDate()).slice(-2) + '/' + ('0' + (dt.getMonth() + 1)).slice(-2) + '/' + dt.getFullYear();
-
-      list.unshift({
-        date: dateStr,
-        timeRange: startTime + ' – ' + endTime,
-        durationMin: durationMin,
-        startSoc: startSoc.toFixed(0),
-        endSoc: endSoc.toFixed(0),
-        deltaSoc: Math.max(0, endSoc - startSoc).toFixed(0),
-        addedWh: addedWh.toFixed(0),
-        addedKwh: (addedWh / 1000).toFixed(2),
-        avgPower: avgPower
-      });
-      localStorage.setItem('evoneo_charge_logs', JSON.stringify(list.slice(0, 30)));
-    }
-
-    function formatDuration(mins) {
-      var h = Math.floor(mins / 60);
-      var m = mins % 60;
-      return h > 0 ? (h + 'g ' + m + 'p') : (m + ' phút');
-    }
-
-    function openHistory() {
-      var list = JSON.parse(localStorage.getItem('evoneo_charge_logs') || '[]');
-      var container = document.getElementById('historyList');
-      var summary = document.getElementById('historySummary');
-
-      var totalKwh = 0;
-      for (var i = 0; i < list.length; i++) {
-        totalKwh += parseFloat(list[i].addedKwh || 0);
-      }
-      summary.innerText = 'Đã lưu ' + list.length + ' phiên • Tổng nạp ' + totalKwh.toFixed(2) + ' kWh';
-
-      if (list.length === 0) {
-        container.innerHTML = '<div style="color:#8A93A6; text-align:center; padding:36px 0; font-size:14px;">Chưa có phiên sạc nào được ghi nhận.</div>';
-      } else {
-        var html = '';
-        for (var j = 0; j < list.length; j++) {
-          var item = list[j];
-          html += '<div class="history-card">' +
-            '<div class="hc-top">' +
-              '<span class="hc-badge">Lần #' + (list.length - j) + '</span>' +
-              '<span class="hc-time">' + item.date + ' • ' + item.timeRange + '</span>' +
-            '</div>' +
-            '<div class="hc-grid">' +
-              '<div class="hc-col"><div class="hc-box">' +
-                '<div class="hc-box-lbl">Mức Pin</div>' +
-                '<div class="hc-box-val">' + item.startSoc + '% → ' + item.endSoc + '%</div>' +
-                '<div class="hc-box-sub" style="color:#00E676;">Tăng +' + item.deltaSoc + '%</div>' +
-              '</div></div>' +
-              '<div class="hc-col"><div class="hc-box">' +
-                '<div class="hc-box-lbl">Điện đã nạp</div>' +
-                '<div class="hc-box-val" style="color:#00E676;">+' + item.addedKwh + ' kWh</div>' +
-                '<div class="hc-box-sub">' + item.addedWh + ' Wh</div>' +
-              '</div></div>' +
-              '<div class="hc-col"><div class="hc-box">' +
-                '<div class="hc-box-lbl">Thời gian</div>' +
-                '<div class="hc-box-val">' + formatDuration(item.durationMin) + '</div>' +
-                '<div class="hc-box-sub">TB ~' + item.avgPower + ' W</div>' +
-              '</div></div>' +
-            '</div></div>';
-        }
-        container.innerHTML = html;
-      }
-      document.getElementById('historyModal').classList.add('open');
-    }
-
-    function clearHistory() {
-      if (confirm('Xóa toàn bộ lịch sử các lần sạc đã lưu?')) {
-        localStorage.removeItem('evoneo_charge_logs');
-        openHistory();
-      }
-    }
-
-    function closeHistory() {
-      document.getElementById('historyModal').classList.remove('open');
-    }
-</script>
-</body>
-</html>
+          /* 8 thẻ gọn 4 cột x 2 hàng */
+          .cockpit-metrics .metrics-grid {
+            height: 100%;
+            margin: 0 -3px;
+          }
+          .cockpit-metrics .card-wrap {
+            width: 25%;
+            padding: 0 3px 6px;
+          }
+          .cockpit-metrics .card-wrap:nth-child
