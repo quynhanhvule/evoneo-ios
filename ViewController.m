@@ -17,13 +17,18 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, assign) NSInteger currentFrameSeq;
 @property (nonatomic, assign) NSInteger expectedFrameTotal;
 @property (nonatomic, assign) NSTimeInterval lastFrameStartSec;
+@property (nonatomic, assign) NSTimeInterval lastDebugPushSec;
 @property (nonatomic, strong) NSTimer *rssiTimer;
+@property (nonatomic, strong) NSTimer *flushTimer;
 @property (nonatomic, assign) BOOL lightTheme;
 @property (nonatomic, assign) BOOL webLoaded;
 @property (nonatomic, copy) NSString *lastBleStatusText;
 @property (nonatomic, assign) BOOL lastBleConnected;
 @property (nonatomic, assign) NSUInteger rawNotifyCount;
 @property (nonatomic, assign) NSUInteger assembledFrameCount;
+@property (nonatomic, assign) NSUInteger partialFrameCount;
+@property (nonatomic, assign) NSUInteger jsonInvalidCount;
+@property (nonatomic, strong) NSRegularExpression *kvRegex;
 @end
 
 @implementation ViewController
@@ -41,8 +46,17 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
     self.lastFrameStartSec = 0;
+    self.lastDebugPushSec = 0;
     self.rawNotifyCount = 0;
     self.assembledFrameCount = 0;
+    self.partialFrameCount = 0;
+    self.jsonInvalidCount = 0;
+
+    // Regex tách từng cặp "key":value hợp lệ (kể cả mảng số cells:[...]), bỏ qua key bị cắt cụt
+    self.kvRegex = [NSRegularExpression
+        regularExpressionWithPattern:@"\"([A-Za-z_][A-Za-z0-9_]*)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?|true|false|null|\\[(?:\\s*-?\\d+(?:\\.\\d+)?\\s*,)*\\s*-?\\d+(?:\\.\\d+)?\\s*\\])(?=\\s*[,}\\]])"
+        options:0
+        error:nil];
 
     self.view.backgroundColor = [UIColor colorWithRed:5/255.0 green:6/255.0 blue:8/255.0 alpha:1.0];
     self.rxDataBuffer = [NSMutableData data];
@@ -73,8 +87,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 }
 
 - (void)dealloc {
-    [self.rssiTimer invalidate];
-    self.rssiTimer = nil;
+    [self stopRssiTimer];
+    [self cancelFlushTimer];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -173,8 +187,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     [self evalJS:js];
 }
 
-- (void)sendRawDebugToJS:(NSString *)raw {
+// Giới hạn tốc độ log thô (~2 lần/giây) để WKWebView trên iPad Air 1 chạy mượt, không giật lag
+- (void)sendRawDebugToJS:(NSString *)raw force:(BOOL)force {
     if (!raw || raw.length == 0) return;
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (!force && (now - self.lastDebugPushSec) < 0.45) return;
+    self.lastDebugPushSec = now;
     NSString *snippet = raw.length > 260 ? [raw substringToIndex:260] : raw;
     NSString *js = [NSString stringWithFormat:@"window.onBleRawChunk && window.onBleRawChunk('%@');", [self escapeForJS:snippet]];
     [self evalJS:js];
@@ -192,6 +210,26 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)stopRssiTimer {
     [self.rssiTimer invalidate];
     self.rssiTimer = nil;
+}
+
+- (void)cancelFlushTimer {
+    [self.flushTimer invalidate];
+    self.flushTimer = nil;
+}
+
+- (void)scheduleFlushTimer {
+    [self cancelFlushTimer];
+    // Sau 0.35s không thấy mảnh tiếp theo của cùng seq -> tự vớt toàn bộ key hợp lệ đẩy lên màn hình
+    self.flushTimer = [NSTimer scheduledTimerWithTimeInterval:0.35
+                                                       target:self
+                                                     selector:@selector(onFlushTimerFired)
+                                                     userInfo:nil
+                                                      repeats:NO];
+}
+
+- (void)onFlushTimerFired {
+    self.flushTimer = nil;
+    [self flushPartialFrameParts];
 }
 
 - (void)pollRssi {
@@ -214,6 +252,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         [self startScan];
     } else {
         [self stopRssiTimer];
+        [self cancelFlushTimer];
         self.rxCharacteristic = nil;
         [self setBleBadge:@"BLE: Đang tắt" connected:NO];
     }
@@ -240,6 +279,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     [self stopRssiTimer];
+    [self cancelFlushTimer];
     self.rxCharacteristic = nil;
     [self.rxDataBuffer setLength:0];
     [self.frameDataParts removeAllObjects];
@@ -269,10 +309,22 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
             self.rxCharacteristic = c;
             NSUInteger mtuPayload = [peripheral maximumWriteValueLengthForType:CBCharacteristicWriteWithoutResponse];
             [self setBleBadge:[NSString stringWithFormat:@"BLE: Đã nối • %luB", (unsigned long)mtuPayload] connected:YES];
+
+            // Khởi tạo phiên mượt giống Android, giãn cách 400ms giữa mỗi lệnh
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
                     long nowSec = (long)[[NSDate date] timeIntervalSince1970];
                     [self sendBleCommand:[NSString stringWithFormat:@"TIME:%ld", nowSec]];
+                }
+            });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
+                    [self sendBleCommand:@"SHARE:PHONE"];
+                }
+            });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
+                    [self sendBleCommand:@"PWR:ACTIVE"];
                 }
             });
         }
@@ -334,6 +386,86 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     return YES;
 }
 
+- (NSString *)sanitizeJsonString:(NSString *)raw {
+    if (!raw || raw.length == 0) return @"";
+    NSMutableCharacterSet *badChars = [NSMutableCharacterSet controlCharacterSet];
+    [badChars removeCharactersInString:@"\n\r\t"];
+    NSArray<NSString *> *parts = [raw componentsSeparatedByCharactersInSet:badChars];
+    NSMutableString *s = [[parts componentsJoinedByString:@""] mutableCopy];
+
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@":\\s*(-?(?:nan|NaN|NAN|inf|Inf|INF|Infinity))"
+                                                                        options:0
+                                                                          error:nil];
+    if (re) {
+        [re replaceMatchesInString:s options:0 range:NSMakeRange(0, s.length) withTemplate:@":0"];
+    }
+    return s;
+}
+
+#pragma mark - Streaming partial key-value extractor
+
+- (NSDictionary *)extractKeyValuesFromText:(NSString *)rawText {
+    if (!rawText || rawText.length < 4 || !self.kvRegex) return @{};
+    NSString *clean = [self sanitizeJsonString:rawText];
+    NSMutableDictionary *extracted = [NSMutableDictionary dictionary];
+    NSArray<NSTextCheckingResult *> *matches = [self.kvRegex matchesInString:clean options:0 range:NSMakeRange(0, clean.length)];
+    for (NSTextCheckingResult *m in matches) {
+        if (m.numberOfRanges < 3) continue;
+        NSString *k = [clean substringWithRange:[m rangeAtIndex:1]];
+        NSString *vStr = [clean substringWithRange:[m rangeAtIndex:2]];
+        NSString *tinyJson = [NSString stringWithFormat:@"{\"%@\":%@}", k, vStr];
+        NSData *tinyData = [tinyJson dataUsingEncoding:NSUTF8StringEncoding];
+        if (!tinyData) continue;
+        id obj = [NSJSONSerialization JSONObjectWithData:tinyData options:0 error:nil];
+        if ([obj isKindOfClass:[NSDictionary class]] && obj[k]) {
+            extracted[k] = obj[k];
+        }
+    }
+    return extracted;
+}
+
+- (void)flushPartialFrameParts {
+    if (self.frameDataParts.count == 0 || self.expectedFrameTotal <= 0) return;
+
+    NSMutableArray<NSMutableData *> *runs = [NSMutableArray array];
+    NSMutableData *currentRun = nil;
+    for (NSInteger i = 0; i < self.expectedFrameTotal; i++) {
+        NSData *part = self.frameDataParts[@(i)];
+        if (part) {
+            if (!currentRun) {
+                currentRun = [NSMutableData data];
+                [runs addObject:currentRun];
+            }
+            [currentRun appendData:part];
+        } else {
+            currentRun = nil;
+        }
+    }
+
+    NSMutableDictionary *extracted = [NSMutableDictionary dictionary];
+    for (NSData *runData in runs) {
+        NSString *runStr = [self decodeData:runData];
+        if (!runStr || runStr.length < 4) continue;
+        [extracted addEntriesFromDictionary:[self extractKeyValuesFromText:runStr]];
+    }
+
+    if (extracted.count > 0) {
+        self.partialFrameCount++;
+        [self sendDictionaryToJS:extracted];
+    }
+}
+
+- (void)sendDictionaryToJS:(NSDictionary *)dict {
+    if (!dict || dict.count == 0) return;
+    NSError *serErr = nil;
+    NSData *canonicalData = [NSJSONSerialization dataWithJSONObject:dict options:0 error:&serErr];
+    if (serErr || !canonicalData) return;
+    NSString *canonicalJson = [[NSString alloc] initWithData:canonicalData encoding:NSUTF8StringEncoding];
+    if (!canonicalJson) return;
+    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry(%@);", canonicalJson];
+    [self evalJS:js];
+}
+
 #pragma mark - JSON forwarding & chunk reassembly
 
 - (void)forwardJsonLine:(NSString *)jsonLine {
@@ -346,24 +478,46 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         return;
     }
     NSString *jsonOnly = [trimmed substringWithRange:NSMakeRange(firstBrace.location, lastBrace.location - firstBrace.location + 1)];
+    NSString *cleanJson = [self sanitizeJsonString:jsonOnly];
+    NSData *jsonData = [cleanJson dataUsingEncoding:NSUTF8StringEncoding];
+    if (!jsonData) return;
+
+    NSError *jsonErr = nil;
+    id parsedObj = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:&jsonErr];
+    if (jsonErr || ![parsedObj isKindOfClass:[NSDictionary class]]) {
+        self.jsonInvalidCount++;
+        NSDictionary *salvaged = [self extractKeyValuesFromText:cleanJson];
+        if (salvaged.count > 0) {
+            self.partialFrameCount++;
+            [self sendDictionaryToJS:salvaged];
+        }
+        return;
+    }
+
     self.assembledFrameCount++;
-    NSString *escaped = [self escapeForJS:jsonOnly];
-    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry('%@');", escaped];
-    [self evalJS:js];
+    [self sendDictionaryToJS:(NSDictionary *)parsedObj];
 }
 
 - (void)assembleChunkWithSeq:(NSInteger)seq index:(NSInteger)idx total:(NSInteger)total payloadData:(NSData *)payloadData {
     if (total <= 0 || total > 128 || idx < 0 || idx >= total) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    if (seq != self.currentFrameSeq || total != self.expectedFrameTotal || (now - self.lastFrameStartSec) > 5.0) {
+
+    // Khi sang gói mới mà gói cũ bị thiếu mảnh -> vớt toàn bộ key hợp lệ của gói cũ đúng 1 lần
+    if (seq != self.currentFrameSeq || total != self.expectedFrameTotal || (now - self.lastFrameStartSec) > 3.0) {
+        [self cancelFlushTimer];
+        if (self.frameDataParts.count > 0) {
+            [self flushPartialFrameParts];
+        }
         self.currentFrameSeq = seq;
         self.expectedFrameTotal = total;
         self.lastFrameStartSec = now;
         [self.frameDataParts removeAllObjects];
     }
+
     self.frameDataParts[@(idx)] = payloadData ?: [NSData data];
 
     if ((NSInteger)self.frameDataParts.count == self.expectedFrameTotal) {
+        [self cancelFlushTimer];
         NSMutableData *assembled = [NSMutableData data];
         BOOL complete = YES;
         for (NSInteger i = 0; i < self.expectedFrameTotal; i++) {
@@ -384,6 +538,9 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                 [self forwardJsonLine:fullStr];
             }
         }
+    } else {
+        // Debounce 0.35s: không cần chờ CAN Live hay gói tiếp theo, tự vớt mượt 1 lần duy nhất
+        [self scheduleFlushTimer];
     }
 }
 
@@ -422,7 +579,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         }
     }
 
-    // 3. Định dạng seq,idx,total|payload (làm việc trên NSData nên không vỡ UTF-8)
+    // 3. Định dạng seq,idx,total|payload
     NSInteger pipeIdx = [self findByte:'|' inData:clean from:1];
     if (pipeIdx > 0 && pipeIdx <= 20) {
         NSString *header = [self decodeData:[clean subdataWithRange:NSMakeRange(0, (NSUInteger)pipeIdx)]];
@@ -452,17 +609,20 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
     self.rawNotifyCount++;
     NSString *preview = [self decodeData:cleanChunk] ?: @"<binary>";
-    NSString *dbg = [NSString stringWithFormat:@"[#%lu | %luB | ghép=%lu] %@", (unsigned long)self.rawNotifyCount, (unsigned long)cleanChunk.length, (unsigned long)self.assembledFrameCount, preview];
-    [self sendRawDebugToJS:dbg];
+    NSString *dbg = [NSString stringWithFormat:@"[#%lu | %luB | đủ=%lu | vớt=%lu] %@",
+                     (unsigned long)self.rawNotifyCount,
+                     (unsigned long)cleanChunk.length,
+                     (unsigned long)self.assembledFrameCount,
+                     (unsigned long)self.partialFrameCount,
+                     preview];
+    [self sendRawDebugToJS:dbg force:(self.rawNotifyCount <= 3)];
 
-    // Xử lý ngay gói không có '\n' (KHÔNG xóa rxDataBuffer để tránh mất gói JSON dở dang)
     if ([self findByte:'\n' inData:cleanChunk from:0] < 0) {
         if ([self processPacketImmediateData:cleanChunk]) {
             return;
         }
     }
 
-    // Fallback: gom các gói có '\n' hoặc JSON thô cắt mảnh
     [self.rxDataBuffer appendData:cleanChunk];
     NSInteger nlIdx;
     while ((nlIdx = [self findByte:'\n' inData:self.rxDataBuffer from:0]) >= 0) {
@@ -471,7 +631,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         [self processPacketImmediateData:lineData];
     }
 
-    // Kiểm tra nếu rxDataBuffer đang chứa trọn 1 JSON {...}
     NSData *bufTrim = [self trimData:self.rxDataBuffer];
     if (bufTrim.length >= 2) {
         const unsigned char *b = (const unsigned char *)bufTrim.bytes;
