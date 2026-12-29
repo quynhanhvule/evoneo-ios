@@ -1086,7 +1086,8 @@
         if (v > 0 && v < minV) { minV = v; minIdx = i; }
         if (v > maxV) { maxV = v; maxIdx = i; }
       }
-      var diffMv = Math.round((maxV - minV) * 1000);
+      if (minV > maxV) { minV = 0; }
+      var diffMv = (minV > 0 && maxV > 0) ? Math.round((maxV - minV) * 1000) : 0;
       tag.innerText = norm.length + ' cell • Lệch ' + diffMv + ' mV';
 
       var html = '';
@@ -1197,12 +1198,8 @@
       var tC3 = pickDefined(d.c3TempC, d.esp32C3TempC, d.tempC3, d.tC3, '--');
 
       var driveMode = (pickDefined(d.driveMode, d.mode, d.v_state, d.status, '') + '').toUpperCase();
-      var keyOn = (d.keyOn !== undefined) ? !!d.keyOn : (driveMode !== 'OFF' && driveMode !== '');
-      if (!keyOn && (spd > 0.8 || curr > 0.5)) {
-        keyOn = true;
-      }
       var chargerOn = !!(pickDefined(d.chargerOn, d.chg, false) || driveMode === 'CHARGING');
-      var brakeOn = !!(keyOn && pickDefined(d.brakeActive, d.brk, false));
+      var brakeOn = !!pickDefined(d.brakeActive, d.brk, false);
       var regenFlag = !!(pickDefined(d.regenActive, d.reg, false) || (curr < -0.5 && !chargerOn));
       var pState = d.p_state || (chargerOn ? 'CHARGING' : (regenFlag ? 'REGEN' : (curr > 0.2 ? 'DISCHARGING' : 'IDLE')));
 
@@ -1212,17 +1209,18 @@
       var fanMode = pickDefined(d.fanMode, '--');
       var pwrMode = pickDefined(d.pwrMode, null);
 
-      var vState = chargerOn ? 'CHARGING' : (!keyOn ? 'OFF' : (driveMode || 'READY'));
+      // Bỏ toàn bộ điều kiện đoán bật/tắt khóa: có dữ liệu gì hiển thị thẳng dữ liệu đó
       var stateMap = {
-        'OFF':         { label: 'TẮT KHÓA',       color: '#607D8B' },
         'CHARGING':    { label: 'ĐANG SẠC',       color: '#00E676' },
         'P_KICKSTAND': { label: 'P / CHÂN CHỐNG', color: '#FFB300' },
         'P':           { label: 'P (ĐỖ XE)',      color: '#90A4AE' },
         'READY':       { label: 'READY',          color: '#00E5FF' },
         'ECO':         { label: 'ECO',            color: '#00E676' },
-        'SPORT':       { label: 'SPORT',          color: '#FF6D00' }
+        'SPORT':       { label: 'SPORT',          color: '#FF6D00' },
+        'OFF':         { label: 'ĐÃ NHẬN DỮ LIỆU', color: '#00E676' }
       };
-      var st = stateMap[vState] || { label: vState || 'READY', color: '#00E676' };
+      var vState = chargerOn ? 'CHARGING' : (driveMode || 'LIVE');
+      var st = stateMap[vState] || { label: (driveMode && driveMode !== 'OFF') ? driveMode : 'ĐÃ NHẬN DỮ LIỆU', color: '#00E676' };
       document.getElementById('vehicleStateText').innerText = st.label;
       document.getElementById('statusDot').style.background = st.color;
       document.getElementById('statusDot').style.boxShadow = '0 0 10px ' + st.color;
