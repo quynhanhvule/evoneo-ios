@@ -23,7 +23,7 @@
           --radius-pill: 999px;
         }
 
-        body.theme-pink {
+        html.theme-pink, body.theme-pink {
           --bg: #FFF5F9;
           --card: #FFFFFF;
           --card-soft: #FFF0F6;
@@ -49,6 +49,8 @@
 
         html, body {
           background-color: var(--bg);
+          height: 100%;
+          min-height: 100%;
           color: var(--text-main);
           font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
           overflow-x: hidden;
@@ -528,8 +530,8 @@
             -webkit-justify-content: space-between;
             justify-content: space-between;
           }
-          .bike-wrap { height: 96px; margin-bottom: 4px; }
-          .bike-img { max-height: 92px; }
+          .bike-wrap { height: 148px; margin-bottom: 6px; }
+          .bike-img { max-height: 142px; }
           .big-metric { font-size: 40px; }
           .sub-badge .val { font-size: 18px; }
           .progress-track { margin-top: 7px; height: 8px; }
@@ -550,9 +552,15 @@
             padding-bottom: 0;
           }
           .cockpit-metrics .card {
-            padding: 9px 10px;
+            padding: 13px 12px;
+            display: -webkit-flex;
+            display: flex;
+            -webkit-flex-direction: column;
+            flex-direction: column;
+            -webkit-justify-content: space-between;
+            justify-content: space-between;
           }
-          .cockpit-metrics .card-value { font-size: 18px; }
+          .cockpit-metrics .card-value { font-size: 22px; }
           .cockpit-metrics .card-sub { font-size: 10px; }
           .cockpit-metrics .kv-row { font-size: 10px; margin-top: 3px; padding-top: 3px; }
 
@@ -580,8 +588,9 @@
           .bottom-charts .section-col { width: 100%; padding: 0 0 6px; }
           .bottom-charts .section-col:last-child { padding-bottom: 0; }
           .bottom-charts .card-full { padding: 8px 10px; }
-          .cell-box { padding: 5px 2px; }
-          .cell-v { font-size: 10px; }
+          .cell-box { padding: 10px 3px; }
+          .cell-v { font-size: 11px; }
+          .bottom-charts svg { height: 78px; }
 
           /* Tab 1, 2, 3 tối ưu ngang */
           .split-col.half { width: 50%; }
@@ -941,9 +950,11 @@
     function applyTheme(t) {
       var btn = document.getElementById('themeBtn');
       if (t === 'pink') {
+        document.documentElement.classList.add('theme-pink');
         document.body.classList.add('theme-pink');
         btn.innerText = 'Theme Tối';
       } else {
+        document.documentElement.classList.remove('theme-pink');
         document.body.classList.remove('theme-pink');
         btn.innerText = 'Hồng-Trắng';
       }
@@ -1155,9 +1166,12 @@
 
     function pickDefined() {
       for (var i = 0; i < arguments.length; i++) {
-        if (arguments[i] !== undefined && arguments[i] !== null) return arguments[i];
+        if (arguments[i] !== undefined && arguments[i] !== null && arguments[i] !== '') return arguments[i];
       }
-      return undefined;
+      return arguments.length > 0 ? arguments[arguments.length - 1] : null;
+    }
+    function isValidNum(v) {
+      return v !== undefined && v !== null && v !== '' && !isNaN(Number(v));
     }
 
     window.updateTelemetry = function(rawJson) {
@@ -1189,6 +1203,24 @@
         document.getElementById('canLiveState').innerText = d.canLive ? 'Đang chạy' : 'Tắt';
       }
 
+      if (d.charge_history && d.charge_history.length) {
+        mergeExternalChargeHistory(d.charge_history);
+      }
+
+      // QUAN TRỌNG: Bỏ qua cập nhật giao diện Xe & Pin nếu gói JSON này chỉ là gói phụ
+      // (ví dụ can_frames, charge_history, danh sách file SD) không chứa dữ liệu pin/xe
+      var hasTelemetry = (
+        d.soc !== undefined ||
+        d.voltage !== undefined || d.volt !== undefined || d.v !== undefined ||
+        d.current !== undefined || d.curr !== undefined || d.i !== undefined ||
+        d.speedKmh !== undefined || d.spd !== undefined ||
+        d.cells !== undefined || d.cellVoltages !== undefined || d.v_cells !== undefined
+      );
+      if (!hasTelemetry) {
+        window.updateBleStatus('BLE: Đã nối', true);
+        return;
+      }
+
       var soc = Number(pickDefined(d.soc, 0));
       var soh = pickDefined(d.soh, null);
       var volt = Number(pickDefined(d.voltage, d.volt, d.v, 0));
@@ -1211,6 +1243,9 @@
 
       var driveMode = (pickDefined(d.driveMode, d.mode, d.v_state, d.status, '') + '').toUpperCase();
       var keyOn = (d.keyOn !== undefined) ? !!d.keyOn : (driveMode !== 'OFF' && driveMode !== '');
+      if (!keyOn && (spd > 0.8 || curr > 0.5)) {
+        keyOn = true;
+      }
       var chargerOn = !!(pickDefined(d.chargerOn, d.chg, false) || driveMode === 'CHARGING');
       var brakeOn = !!(keyOn && pickDefined(d.brakeActive, d.brk, false));
       var regenFlag = !!(pickDefined(d.regenActive, d.reg, false) || (curr < -0.5 && !chargerOn));
@@ -1246,7 +1281,7 @@
         } else {
           emaChargePowerW = (emaChargePowerW * 0.85) + (Math.abs(pwr) * 0.15);
         }
-        var sohPct = soh !== null ? Number(soh) : 100;
+        var sohPct = isValidNum(soh) ? Number(soh) : 100;
         var missingWh = Math.max(0, (2000 * (sohPct / 100)) - wh);
         var calcEtaSec = emaChargePowerW > 50 ? Math.round((missingWh / emaChargePowerW) * 3600 * 1.12) : 0;
         if (lockedEtaSeconds === null || calcEtaSec < lockedEtaSeconds) lockedEtaSeconds = calcEtaSec;
@@ -1285,7 +1320,7 @@
 
       document.getElementById('qVolt').innerText = volt.toFixed(2) + ' V';
       document.getElementById('qCurr').innerText = (curr > 0 ? '+' : '') + curr.toFixed(1) + ' A';
-      document.getElementById('qSoh').innerText = soh !== null ? (soh + '%') : '--%';
+      document.getElementById('qSoh').innerText = isValidNum(soh) ? (soh + '%') : '--%';
       document.getElementById('qFan').innerText = fanOn === null ? '--' : (fanOn ? 'BẬT' : 'TẮT');
 
       if (Math.abs(pwr) > peakAbsPwr) peakAbsPwr = Math.abs(pwr);
@@ -1312,7 +1347,7 @@
 
       var obcV = pickDefined(d.obc501V, null);
       var obcA = pickDefined(d.obc501A, null);
-      document.getElementById('obc501Val').innerText = (obcV !== null && obcA !== null) ? (Number(obcV).toFixed(1) + 'V/' + Number(obcA).toFixed(1) + 'A') : '--';
+      document.getElementById('obc501Val').innerText = (isValidNum(obcV) && isValidNum(obcA)) ? (Number(obcV).toFixed(1) + 'V/' + Number(obcA).toFixed(1) + 'A') : '--';
 
       var cellStats = renderCells(d.cells || d.cellVoltages || d.v_cells || null);
       var cDel = Number(pickDefined(d.c_del, (cellStats ? cellStats.diffMv : 0)));
@@ -1334,11 +1369,11 @@
       document.getElementById('tempStatusTag').innerText = isNaN(tNum) ? '--' : (tNum >= 48 ? 'Nóng' : (tNum >= 38 ? 'Ấm' : 'Mát'));
 
       document.getElementById('driveModeTag').innerText = driveMode || '--';
-      document.getElementById('odoVal').innerText = odo !== null ? (Number(odo).toFixed(1) + ' km') : '-- km';
+      document.getElementById('odoVal').innerText = isValidNum(odo) ? (Number(odo).toFixed(1) + ' km') : '-- km';
       document.getElementById('spdVal').innerText = spd.toFixed(1) + ' km/h';
       document.getElementById('brakeModeVal').innerText = (brakeOn ? 'PHANH ' : '') + (driveMode || '--');
-      document.getElementById('sohVal').innerText = soh !== null ? (soh + '%') : '--%';
-      document.getElementById('cycleVal').innerText = cyc !== null ? (cyc + ' lần') : '--';
+      document.getElementById('sohVal').innerText = isValidNum(soh) ? (soh + '%') : '--%';
+      document.getElementById('cycleVal').innerText = isValidNum(cyc) ? (cyc + ' lần') : '--';
       document.getElementById('sagVal').innerText = sag.toFixed(2) + 'V';
       document.getElementById('sdShortVal').innerText = sdReady ? 'SD OK' : 'No SD';
 
@@ -1372,7 +1407,6 @@
         document.getElementById('pwrModeBadge').innerText = (pwrMode == 1) ? 'STANDBY' : 'ACTIVE';
       }
 
-      if (d.charge_history && d.charge_history.length) mergeExternalChargeHistory(d.charge_history);
       window.updateBleStatus('BLE: Đã nối', true);
     };
 
