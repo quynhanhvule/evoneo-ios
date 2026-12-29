@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-14]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -30,7 +30,9 @@ jobs:
 
           cp Info.plist build/Payload/EvoNeoMonitor.app/Info.plist
           cp -r www build/Payload/EvoNeoMonitor.app/www
-          cp icons/*.png build/Payload/EvoNeoMonitor.app/
+          if [ -d icons ]; then
+            cp icons/*.png build/Payload/EvoNeoMonitor.app/
+          fi
 
           cd build
           zip -r ../EvoNeoMonitor.ipa Payload
