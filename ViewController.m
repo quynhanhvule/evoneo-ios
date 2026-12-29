@@ -24,6 +24,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, assign) BOOL lastBleConnected;
 @property (nonatomic, assign) NSUInteger rawNotifyCount;
 @property (nonatomic, assign) NSUInteger assembledFrameCount;
+@property (nonatomic, assign) NSUInteger jsonInvalidCount;
 @end
 
 @implementation ViewController
@@ -43,6 +44,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.lastFrameStartSec = 0;
     self.rawNotifyCount = 0;
     self.assembledFrameCount = 0;
+    self.jsonInvalidCount = 0;
 
     self.view.backgroundColor = [UIColor colorWithRed:5/255.0 green:6/255.0 blue:8/255.0 alpha:1.0];
     self.rxDataBuffer = [NSMutableData data];
@@ -334,6 +336,25 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     return YES;
 }
 
+- (NSString *)sanitizeJsonString:(NSString *)raw {
+    if (!raw || raw.length == 0) return @"";
+    NSMutableString *s = [raw mutableCopy];
+    // Loại ký tự điều khiển 0x01..0x1F (trừ \n, \r, \t) có thể làm JSON.parse / NSJSONSerialization lỗi
+    NSMutableCharacterSet *badChars = [NSMutableCharacterSet controlCharacterSet];
+    [badChars removeCharactersInString:@"\n\r\t"];
+    NSArray<NSString *> *parts = [s componentsSeparatedByCharactersInSet:badChars];
+    s = [[parts componentsJoinedByString:@""] mutableCopy];
+
+    // Thay :nan, :NaN, :inf, :-inf (lỗi float trên ESP32) thành :0
+    NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@":\\s*(-?(?:nan|NaN|NAN|inf|Inf|INF|Infinity))"
+                                                                        options:0
+                                                                          error:nil];
+    if (re) {
+        [re replaceMatchesInString:s options:0 range:NSMakeRange(0, s.length) withTemplate:@":0"];
+    }
+    return s;
+}
+
 #pragma mark - JSON forwarding & chunk reassembly
 
 - (void)forwardJsonLine:(NSString *)jsonLine {
@@ -346,9 +367,33 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         return;
     }
     NSString *jsonOnly = [trimmed substringWithRange:NSMakeRange(firstBrace.location, lastBrace.location - firstBrace.location + 1)];
+    NSString *cleanJson = [self sanitizeJsonString:jsonOnly];
+    NSData *jsonData = [cleanJson dataUsingEncoding:NSUTF8StringEncoding];
+    if (!jsonData) return;
+
+    // Kiểm tra JSON hợp lệ bằng NSJSONSerialization trước khi gửi sang JS
+    NSError *jsonErr = nil;
+    id parsedObj = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:&jsonErr];
+    if (jsonErr || ![parsedObj isKindOfClass:[NSDictionary class]]) {
+        self.jsonInvalidCount++;
+        NSString *errPreview = cleanJson.length > 140 ? [cleanJson substringToIndex:140] : cleanJson;
+        NSString *dbg = [NSString stringWithFormat:@"JSON_INVALID #%lu (%@): %@",
+                         (unsigned long)self.jsonInvalidCount,
+                         jsonErr.localizedDescription ?: @"not dict",
+                         errPreview];
+        [self sendRawDebugToJS:dbg];
+        return;
+    }
+
+    // Re-serialize sạch 100% và truyền trực tiếp object literal sang JS (không còn lỗi escape chuỗi!)
+    NSError *serErr = nil;
+    NSData *canonicalData = [NSJSONSerialization dataWithJSONObject:parsedObj options:0 error:&serErr];
+    if (serErr || !canonicalData) return;
+    NSString *canonicalJson = [[NSString alloc] initWithData:canonicalData encoding:NSUTF8StringEncoding];
+    if (!canonicalJson) return;
+
     self.assembledFrameCount++;
-    NSString *escaped = [self escapeForJS:jsonOnly];
-    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry('%@');", escaped];
+    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry(%@);", canonicalJson];
     [self evalJS:js];
 }
 
@@ -455,14 +500,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     NSString *dbg = [NSString stringWithFormat:@"[#%lu | %luB | ghép=%lu] %@", (unsigned long)self.rawNotifyCount, (unsigned long)cleanChunk.length, (unsigned long)self.assembledFrameCount, preview];
     [self sendRawDebugToJS:dbg];
 
-    // Xử lý ngay gói không có '\n' (KHÔNG xóa rxDataBuffer để tránh mất gói JSON dở dang)
     if ([self findByte:'\n' inData:cleanChunk from:0] < 0) {
         if ([self processPacketImmediateData:cleanChunk]) {
             return;
         }
     }
 
-    // Fallback: gom các gói có '\n' hoặc JSON thô cắt mảnh
     [self.rxDataBuffer appendData:cleanChunk];
     NSInteger nlIdx;
     while ((nlIdx = [self findByte:'\n' inData:self.rxDataBuffer from:0]) >= 0) {
@@ -471,7 +514,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         [self processPacketImmediateData:lineData];
     }
 
-    // Kiểm tra nếu rxDataBuffer đang chứa trọn 1 JSON {...}
     NSData *bufTrim = [self trimData:self.rxDataBuffer];
     if (bufTrim.length >= 2) {
         const unsigned char *b = (const unsigned char *)bufTrim.bytes;
