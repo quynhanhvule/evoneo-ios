@@ -12,8 +12,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, strong) CBCentralManager *centralManager;
 @property (nonatomic, strong) CBPeripheral *peripheral;
 @property (nonatomic, strong) CBCharacteristic *rxCharacteristic;
-@property (nonatomic, strong) NSMutableString *rxBuffer;
-@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSString *> *frameParts;
+@property (nonatomic, strong) NSMutableData *rxDataBuffer;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSData *> *frameDataParts;
 @property (nonatomic, assign) NSInteger currentFrameSeq;
 @property (nonatomic, assign) NSInteger expectedFrameTotal;
 @property (nonatomic, assign) NSTimeInterval lastFrameStartSec;
@@ -22,6 +22,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, assign) BOOL webLoaded;
 @property (nonatomic, copy) NSString *lastBleStatusText;
 @property (nonatomic, assign) BOOL lastBleConnected;
+@property (nonatomic, assign) NSUInteger rawNotifyCount;
+@property (nonatomic, assign) NSUInteger assembledFrameCount;
 @end
 
 @implementation ViewController
@@ -39,10 +41,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
     self.lastFrameStartSec = 0;
+    self.rawNotifyCount = 0;
+    self.assembledFrameCount = 0;
 
     self.view.backgroundColor = [UIColor colorWithRed:5/255.0 green:6/255.0 blue:8/255.0 alpha:1.0];
-    self.rxBuffer = [NSMutableString string];
-    self.frameParts = [NSMutableDictionary dictionary];
+    self.rxDataBuffer = [NSMutableData data];
+    self.frameDataParts = [NSMutableDictionary dictionary];
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     [config.userContentController addScriptMessageHandler:self name:@"bleConnect"];
@@ -97,7 +101,13 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)evalJS:(NSString *)js {
     if (!self.webLoaded) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [self.webView evaluateJavaScript:js completionHandler:nil];
+        [self.webView evaluateJavaScript:js completionHandler:^(id result, NSError *error) {
+            if (error && ![js hasPrefix:@"window.onBleRawChunk"]) {
+                NSString *errMsg = [NSString stringWithFormat:@"JS_ERR: %@", error.localizedDescription ?: @"unknown"];
+                NSString *errJS = [NSString stringWithFormat:@"window.onBleRawChunk && window.onBleRawChunk('%@');", [self escapeForJS:errMsg]];
+                [self.webView evaluateJavaScript:errJS completionHandler:nil];
+            }
+        }];
     });
 }
 
@@ -165,7 +175,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 - (void)sendRawDebugToJS:(NSString *)raw {
     if (!raw || raw.length == 0) return;
-    NSString *snippet = raw.length > 220 ? [raw substringToIndex:220] : raw;
+    NSString *snippet = raw.length > 260 ? [raw substringToIndex:260] : raw;
     NSString *js = [NSString stringWithFormat:@"window.onBleRawChunk && window.onBleRawChunk('%@');", [self escapeForJS:snippet]];
     [self evalJS:js];
 }
@@ -231,8 +241,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     [self stopRssiTimer];
     self.rxCharacteristic = nil;
-    [self.rxBuffer setString:@""];
-    [self.frameParts removeAllObjects];
+    [self.rxDataBuffer setLength:0];
+    [self.frameDataParts removeAllObjects];
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
     [self setBleBadge:@"BLE: Mất kết nối" connected:NO];
@@ -257,6 +267,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
             [peripheral setNotifyValue:YES forCharacteristic:c];
         } else if ([c.UUID isEqual:[CBUUID UUIDWithString:kRxCharUUID]]) {
             self.rxCharacteristic = c;
+            NSUInteger mtuPayload = [peripheral maximumWriteValueLengthForType:CBCharacteristicWriteWithoutResponse];
+            [self setBleBadge:[NSString stringWithFormat:@"BLE: Đã nối • %luB", (unsigned long)mtuPayload] connected:YES];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
                     long nowSec = (long)[[NSDate date] timeIntervalSince1970];
@@ -267,94 +279,166 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
 }
 
-- (void)forwardJsonLine:(NSString *)jsonLine {
-    NSString *trimmed = [jsonLine stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([trimmed hasPrefix:@"{"] && [trimmed hasSuffix:@"}"]) {
-        NSString *escaped = [self escapeForJS:trimmed];
-        NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry('%@');", escaped];
-        [self evalJS:js];
+#pragma mark - Data helpers
+
+- (NSData *)stripNullBytes:(NSData *)data {
+    if (!data || data.length == 0) return [NSData data];
+    const unsigned char *bytes = (const unsigned char *)data.bytes;
+    NSMutableData *out = [NSMutableData dataWithCapacity:data.length];
+    for (NSUInteger i = 0; i < data.length; i++) {
+        if (bytes[i] != 0x00) {
+            [out appendBytes:&bytes[i] length:1];
+        }
     }
+    return out;
 }
 
-// Khớp 100% logic assembleChunk() của BleTelemetryManager.kt (có timeout 1.5s)
-- (void)assembleChunkWithSeq:(NSInteger)seq index:(NSInteger)idx total:(NSInteger)total payload:(NSString *)payload {
-    if (total <= 0 || total > 32 || idx < 0 || idx >= total) return;
+- (NSData *)trimData:(NSData *)data {
+    if (!data || data.length == 0) return [NSData data];
+    const unsigned char *bytes = (const unsigned char *)data.bytes;
+    NSUInteger start = 0;
+    NSUInteger end = data.length;
+    while (start < end && (bytes[start] == ' ' || bytes[start] == '\t' || bytes[start] == '\r' || bytes[start] == '\n')) {
+        start++;
+    }
+    while (end > start && (bytes[end - 1] == ' ' || bytes[end - 1] == '\t' || bytes[end - 1] == '\r' || bytes[end - 1] == '\n')) {
+        end--;
+    }
+    return [data subdataWithRange:NSMakeRange(start, end - start)];
+}
+
+- (NSString *)decodeData:(NSData *)data {
+    if (!data || data.length == 0) return nil;
+    NSString *s = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+    if (s) return s;
+    s = [[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding];
+    if (s) return s;
+    return [[NSString alloc] initWithData:data encoding:NSASCIIStringEncoding];
+}
+
+- (NSInteger)findByte:(unsigned char)target inData:(NSData *)data from:(NSUInteger)start {
+    if (!data || start >= data.length) return -1;
+    const unsigned char *bytes = (const unsigned char *)data.bytes;
+    for (NSUInteger i = start; i < data.length; i++) {
+        if (bytes[i] == target) return (NSInteger)i;
+    }
+    return -1;
+}
+
+- (BOOL)isDigitsAndCommas:(NSString *)str {
+    if (!str || str.length == 0) return NO;
+    for (NSUInteger i = 0; i < str.length; i++) {
+        unichar ch = [str characterAtIndex:i];
+        if (!((ch >= '0' && ch <= '9') || ch == ',')) return NO;
+    }
+    return YES;
+}
+
+#pragma mark - JSON forwarding & chunk reassembly
+
+- (void)forwardJsonLine:(NSString *)jsonLine {
+    NSString *trimmed = [jsonLine stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length < 2) return;
+
+    // Cắt gọn lấy đúng đoạn từ '{' đầu tiên đến '}' cuối cùng nếu lỡ dư ký tự
+    NSRange firstBrace = [trimmed rangeOfString:@"{"];
+    NSRange lastBrace = [trimmed rangeOfString:@"}" options:NSBackwardsSearch];
+    if (firstBrace.location == NSNotFound || lastBrace.location == NSNotFound || lastBrace.location <= firstBrace.location) {
+        return;
+    }
+    NSString *jsonOnly = [trimmed substringWithRange:NSMakeRange(firstBrace.location, lastBrace.location - firstBrace.location + 1)];
+    self.assembledFrameCount++;
+    NSString *escaped = [self escapeForJS:jsonOnly];
+    NSString *js = [NSString stringWithFormat:@"window.updateTelemetry && window.updateTelemetry('%@');", escaped];
+    [self evalJS:js];
+}
+
+- (void)assembleChunkWithSeq:(NSInteger)seq index:(NSInteger)idx total:(NSInteger)total payloadData:(NSData *)payloadData {
+    if (total <= 0 || total > 128 || idx < 0 || idx >= total) return;
     NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
-    if (seq != self.currentFrameSeq || (now - self.lastFrameStartSec) > 1.5) {
+    if (seq != self.currentFrameSeq || total != self.expectedFrameTotal || (now - self.lastFrameStartSec) > 5.0) {
         self.currentFrameSeq = seq;
         self.expectedFrameTotal = total;
         self.lastFrameStartSec = now;
-        [self.frameParts removeAllObjects];
+        [self.frameDataParts removeAllObjects];
     }
-    self.frameParts[@(idx)] = payload ?: @"";
-    if ((NSInteger)self.frameParts.count == self.expectedFrameTotal) {
-        NSMutableString *assembled = [NSMutableString string];
+    self.frameDataParts[@(idx)] = payloadData ?: [NSData data];
+
+    if ((NSInteger)self.frameDataParts.count == self.expectedFrameTotal) {
+        NSMutableData *assembled = [NSMutableData data];
         BOOL complete = YES;
         for (NSInteger i = 0; i < self.expectedFrameTotal; i++) {
-            NSString *part = self.frameParts[@(i)];
+            NSData *part = self.frameDataParts[@(i)];
             if (!part) {
                 complete = NO;
                 break;
             }
-            [assembled appendString:part];
+            [assembled appendData:part];
         }
-        [self.frameParts removeAllObjects];
+        [self.frameDataParts removeAllObjects];
         self.currentFrameSeq = -1;
+        self.expectedFrameTotal = 0;
+
         if (complete) {
-            [self forwardJsonLine:assembled];
+            NSString *fullStr = [self decodeData:assembled];
+            if (fullStr) {
+                [self forwardJsonLine:fullStr];
+            }
         }
     }
 }
 
-// Trả về YES nếu đã xử lý trọn gói (không cần đưa vào rxBuffer chờ '\n')
-- (BOOL)processPacketImmediate:(NSString *)packet {
-    NSString *clean = [packet stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+// Trả về YES nếu đã xử lý trọn gói (không đưa vào rxDataBuffer)
+- (BOOL)processPacketImmediateData:(NSData *)rawData {
+    NSData *clean = [self trimData:rawData];
     if (clean.length == 0) return YES;
 
-    // 1. Định dạng F|seq|idx/total|payload (giống BleTelemetryManager.kt)
-    if ([clean hasPrefix:@"F|"]) {
-        NSRange s1 = [clean rangeOfString:@"|"];
-        if (s1.location != NSNotFound && s1.location + 1 < clean.length) {
-            NSRange s2 = [clean rangeOfString:@"|" options:0 range:NSMakeRange(s1.location + 1, clean.length - s1.location - 1)];
-            if (s2.location != NSNotFound && s2.location + 1 < clean.length) {
-                NSRange s3 = [clean rangeOfString:@"|" options:0 range:NSMakeRange(s2.location + 1, clean.length - s2.location - 1)];
-                if (s3.location != NSNotFound) {
-                    NSString *seqStr = [clean substringWithRange:NSMakeRange(s1.location + 1, s2.location - s1.location - 1)];
-                    NSString *partStr = [clean substringWithRange:NSMakeRange(s2.location + 1, s3.location - s2.location - 1)];
-                    NSRange slash = [partStr rangeOfString:@"/"];
-                    if (slash.location != NSNotFound) {
-                        NSInteger seq = [seqStr integerValue];
-                        NSInteger idx = [[partStr substringToIndex:slash.location] integerValue];
-                        NSInteger total = [[partStr substringFromIndex:slash.location + 1] integerValue];
-                        NSString *payload = [clean substringFromIndex:s3.location + 1];
-                        [self assembleChunkWithSeq:seq index:idx total:total payload:payload];
-                        return YES;
-                    }
-                }
+    const unsigned char *bytes = (const unsigned char *)clean.bytes;
+
+    // 1. Định dạng F|seq|idx/total|payload
+    if (clean.length > 6 && bytes[0] == 'F' && bytes[1] == '|') {
+        NSInteger s2 = [self findByte:'|' inData:clean from:2];
+        NSInteger s3 = (s2 > 0) ? [self findByte:'|' inData:clean from:(NSUInteger)(s2 + 1)] : -1;
+        if (s2 > 2 && s3 > s2 + 1) {
+            NSString *seqStr = [self decodeData:[clean subdataWithRange:NSMakeRange(2, (NSUInteger)(s2 - 2))]];
+            NSString *partStr = [self decodeData:[clean subdataWithRange:NSMakeRange((NSUInteger)(s2 + 1), (NSUInteger)(s3 - s2 - 1))]];
+            NSRange slash = [partStr rangeOfString:@"/"];
+            if (slash.location != NSNotFound) {
+                NSInteger seq = [seqStr integerValue];
+                NSInteger idx = [[partStr substringToIndex:slash.location] integerValue];
+                NSInteger total = [[partStr substringFromIndex:slash.location + 1] integerValue];
+                NSData *payloadData = [clean subdataWithRange:NSMakeRange((NSUInteger)(s3 + 1), clean.length - (NSUInteger)(s3 + 1))];
+                [self assembleChunkWithSeq:seq index:idx total:total payloadData:payloadData];
+                return YES;
             }
         }
         return NO;
     }
 
-    // 2. JSON trực tiếp trọn vẹn: {...} (KHÔNG cần '\n' ở cuối!)
-    if ([clean hasPrefix:@"{"] && [clean hasSuffix:@"}"]) {
-        [self forwardJsonLine:clean];
-        return YES;
+    // 2. JSON trực tiếp trọn vẹn: {...}
+    if (bytes[0] == '{' && bytes[clean.length - 1] == '}') {
+        NSString *jsonStr = [self decodeData:clean];
+        if (jsonStr) {
+            [self forwardJsonLine:jsonStr];
+            return YES;
+        }
     }
 
-    // 3. Định dạng seq,idx,total|payload (KHÔNG cần '\n' ở cuối!)
-    NSRange pipeRange = [clean rangeOfString:@"|"];
-    if (pipeRange.location != NSNotFound && pipeRange.location > 0) {
-        NSString *header = [clean substringToIndex:pipeRange.location];
-        NSArray<NSString *> *parts = [header componentsSeparatedByString:@","];
-        if (parts.count == 3) {
-            NSInteger seq = [parts[0] integerValue];
-            NSInteger idx = [parts[1] integerValue];
-            NSInteger total = [parts[2] integerValue];
-            if (total > 0 && total <= 32) {
-                NSString *payload = [clean substringFromIndex:pipeRange.location + 1];
-                [self assembleChunkWithSeq:seq index:idx total:total payload:payload];
-                return YES;
+    // 3. Định dạng seq,idx,total|payload (làm việc trên NSData nên không sợ vỡ UTF-8)
+    NSInteger pipeIdx = [self findByte:'|' inData:clean from:1];
+    if (pipeIdx > 0 && pipeIdx <= 20) {
+        NSString *header = [self decodeData:[clean subdataWithRange:NSMakeRange(0, (NSUInteger)pipeIdx)]];
+        if ([self isDigitsAndCommas:header]) {
+            NSArray<NSString *> *parts = [header componentsSeparatedByString:@","];
+            if (parts.count == 3) {
+                NSInteger seq = [parts[0] integerValue];
+                NSInteger idx = [parts[1] integerValue];
+                NSInteger total = [parts[2] integerValue];
+                if (total > 0 && total <= 128 && idx >= 0 && idx < total) {
+                    NSData *payloadData = [clean subdataWithRange:NSMakeRange((NSUInteger)(pipeIdx + 1), clean.length - (NSUInteger)(pipeIdx + 1))];
+                    [self assembleChunkWithSeq:seq index:idx total:total payloadData:payloadData];
+                    return YES;
+                }
             }
         }
     }
@@ -363,40 +447,47 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
-    if (!characteristic.value) return;
-    NSString *chunk = [[NSString alloc] initWithData:characteristic.value encoding:NSUTF8StringEncoding];
-    if (!chunk || chunk.length == 0) return;
+    if (error || !characteristic.value || characteristic.value.length == 0) return;
 
-    // Loại bỏ ký tự null '\0' nếu ESP32 gửi kèm
-    chunk = [chunk stringByReplacingOccurrencesOfString:@"\0" withString:@""];
-    [self sendRawDebugToJS:chunk];
+    NSData *cleanChunk = [self stripNullBytes:characteristic.value];
+    if (cleanChunk.length == 0) return;
 
-    // Xử lý ngay từng gói notify KHÔNG chờ '\n' (giống Android BleTelemetryManager.kt)
-    if ([chunk rangeOfString:@"\n"].location == NSNotFound) {
-        if ([self processPacketImmediate:chunk]) {
-            [self.rxBuffer setString:@""];
+    self.rawNotifyCount++;
+    NSString *preview = [self decodeData:cleanChunk] ?: @"<binary>";
+    NSString *dbg = [NSString stringWithFormat:@"[#%lu | %luB | ghép=%lu] %@", (unsigned long)self.rawNotifyCount, (unsigned long)cleanChunk.length, (unsigned long)self.assembledFrameCount, preview];
+    [self sendRawDebugToJS:dbg];
+
+    // Xử lý ngay gói không có '\n' (KHÔNG xóa rxDataBuffer để tránh mất gói JSON dở dang)
+    if ([self findByte:'\n' inData:cleanChunk from:0] < 0) {
+        if ([self processPacketImmediateData:cleanChunk]) {
             return;
         }
     }
 
-    // Fallback: gom các gói có '\n' hoặc JSON thô bị cắt mảnh
-    [self.rxBuffer appendString:chunk];
-    NSRange newlineRange;
-    while ((newlineRange = [self.rxBuffer rangeOfString:@"\n"]).location != NSNotFound) {
-        NSString *line = [self.rxBuffer substringToIndex:newlineRange.location];
-        [self.rxBuffer deleteCharactersInRange:NSMakeRange(0, newlineRange.location + 1)];
-        [self processPacketImmediate:line];
+    // Fallback: gom các gói có '\n' hoặc JSON thô cắt mảnh
+    [self.rxDataBuffer appendData:cleanChunk];
+    NSInteger nlIdx;
+    while ((nlIdx = [self findByte:'\n' inData:self.rxDataBuffer from:0]) >= 0) {
+        NSData *lineData = [self.rxDataBuffer subdataWithRange:NSMakeRange(0, (NSUInteger)nlIdx)];
+        [self.rxDataBuffer replaceBytesInRange:NSMakeRange(0, (NSUInteger)nlIdx + 1) withBytes:NULL length:0];
+        [self processPacketImmediateData:lineData];
     }
 
-    // Kiểm tra nếu rxBuffer đang chứa 1 JSON trọn vẹn {...} không có '\n'
-    NSString *bufTrim = [self.rxBuffer stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([bufTrim hasPrefix:@"{"] && [bufTrim hasSuffix:@"}"]) {
-        [self forwardJsonLine:bufTrim];
-        [self.rxBuffer setString:@""];
+    // Kiểm tra nếu rxDataBuffer đang chứa trọn 1 JSON {...}
+    NSData *bufTrim = [self trimData:self.rxDataBuffer];
+    if (bufTrim.length >= 2) {
+        const unsigned char *b = (const unsigned char *)bufTrim.bytes;
+        if (b[0] == '{' && b[bufTrim.length - 1] == '}') {
+            NSString *jsonStr = [self decodeData:bufTrim];
+            if (jsonStr) {
+                [self forwardJsonLine:jsonStr];
+                [self.rxDataBuffer setLength:0];
+            }
+        }
     }
 
-    if (self.rxBuffer.length > 8192) {
-        [self.rxBuffer setString:@""];
+    if (self.rxDataBuffer.length > 16384) {
+        [self.rxDataBuffer setLength:0];
     }
 }
 
