@@ -363,26 +363,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 #pragma mark - Streaming partial key-value extractor (chạy cả khi rớt mảnh BLE!)
 
-- (NSDictionary *)extractKeyValuesFromText:(NSString *)rawText {
-    if (!rawText || rawText.length < 4 || !self.kvRegex) return @{};
-    NSString *clean = [self sanitizeJsonString:rawText];
-    NSMutableDictionary *extracted = [NSMutableDictionary dictionary];
-    NSArray<NSTextCheckingResult *> *matches = [self.kvRegex matchesInString:clean options:0 range:NSMakeRange(0, clean.length)];
-    for (NSTextCheckingResult *m in matches) {
-        if (m.numberOfRanges < 3) continue;
-        NSString *k = [clean substringWithRange:[m rangeAtIndex:1]];
-        NSString *vStr = [clean substringWithRange:[m rangeAtIndex:2]];
-        NSString *tinyJson = [NSString stringWithFormat:@"{\"%@\":%@}", k, vStr];
-        NSData *tinyData = [tinyJson dataUsingEncoding:NSUTF8StringEncoding];
-        if (!tinyData) continue;
-        id obj = [NSJSONSerialization JSONObjectWithData:tinyData options:0 error:nil];
-        if ([obj isKindOfClass:[NSDictionary class]] && obj[k]) {
-            extracted[k] = obj[k];
-        }
-    }
-    return extracted;
-}
-
 - (void)flushPartialFrameParts {
     if (self.frameDataParts.count == 0 || self.expectedFrameTotal <= 0 || !self.kvRegex) return;
 
@@ -406,7 +386,20 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     for (NSData *runData in runs) {
         NSString *runStr = [self decodeData:runData];
         if (!runStr || runStr.length < 4) continue;
-        [extracted addEntriesFromDictionary:[self extractKeyValuesFromText:runStr]];
+        NSString *clean = [self sanitizeJsonString:runStr];
+        NSArray<NSTextCheckingResult *> *matches = [self.kvRegex matchesInString:clean options:0 range:NSMakeRange(0, clean.length)];
+        for (NSTextCheckingResult *m in matches) {
+            if (m.numberOfRanges < 3) continue;
+            NSString *k = [clean substringWithRange:[m rangeAtIndex:1]];
+            NSString *vStr = [clean substringWithRange:[m rangeAtIndex:2]];
+            NSString *tinyJson = [NSString stringWithFormat:@"{\"%@\":%@}", k, vStr];
+            NSData *tinyData = [tinyJson dataUsingEncoding:NSUTF8StringEncoding];
+            if (!tinyData) continue;
+            id obj = [NSJSONSerialization JSONObjectWithData:tinyData options:0 error:nil];
+            if ([obj isKindOfClass:[NSDictionary class]] && obj[k]) {
+                extracted[k] = obj[k];
+            }
+        }
     }
 
     if (extracted.count > 0) {
@@ -446,12 +439,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     id parsedObj = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:&jsonErr];
     if (jsonErr || ![parsedObj isKindOfClass:[NSDictionary class]]) {
         self.jsonInvalidCount++;
-        // Vớt trực tiếp mọi cặp "key":value hợp lệ ngay trong chuỗi JSON lỗi (không bỏ phí 150 gói!)
-        NSDictionary *salvaged = [self extractKeyValuesFromText:cleanJson];
-        if (salvaged.count > 0) {
-            self.partialFrameCount++;
-            [self sendDictionaryToJS:salvaged];
-        }
+        NSString *errPreview = cleanJson.length > 140 ? [cleanJson substringToIndex:140] : cleanJson;
+        NSString *dbg = [NSString stringWithFormat:@"JSON_INVALID #%lu (%@): %@",
+                         (unsigned long)self.jsonInvalidCount,
+                         jsonErr.localizedDescription ?: @"not dict",
+                         errPreview];
+        [self sendRawDebugToJS:dbg];
         return;
     }
 
