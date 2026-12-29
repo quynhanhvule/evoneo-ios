@@ -909,7 +909,12 @@
                         <span>GÓI JSON THÔ GẦN NHẤT</span>
                         <span class="card-tag" id="debugKeyCount">0 key</span>
                     </div>
-                    <pre class="raw-pre" id="rawJsonPre">Đang chờ dữ liệu từ EvoNeo-BMS...</pre>
+                    <pre class="raw-pre" id="rawJsonPre" style="max-height:170px;">Đang chờ dữ liệu từ EvoNeo-BMS...</pre>
+                    <div class="card-title" style="margin-top:10px;">
+                        <span>LOG GÓI BLE THÔ (RX / TX / CHUNK)</span>
+                        <span class="card-tag" id="rawLogCount">0 dòng</span>
+                    </div>
+                    <pre class="raw-pre" id="rawLogPre" style="max-height:240px;">Chưa có log...</pre>
                 </div>
             </div>
         </div>
@@ -1065,11 +1070,16 @@
       }
     };
 
+    var rawBleLogs = [];
     window.onBleRawChunk = function(raw) {
-      if (pktCount === 0) {
-        var pre = document.getElementById('rawJsonPre');
-        if (pre) pre.innerText = 'Gói BLE thô (chưa ghép JSON):\n' + raw;
-      }
+      var now = new Date();
+      var ts = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+      rawBleLogs.unshift(ts + ' ' + raw);
+      if (rawBleLogs.length > 35) rawBleLogs = rawBleLogs.slice(0, 35);
+      var pre = document.getElementById('rawLogPre');
+      if (pre) pre.innerText = rawBleLogs.join('\n');
+      var cnt = document.getElementById('rawLogCount');
+      if (cnt) cnt.innerText = rawBleLogs.length + ' dòng';
     };
 
     window.updateBleRssi = function(rssi) {
