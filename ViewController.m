@@ -22,6 +22,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, strong) NSTimer *flushTimer;
 @property (nonatomic, strong) NSTimer *canFlushTimer;
 @property (nonatomic, strong) NSMutableArray *pendingCanFrames;
+@property (nonatomic, assign) BOOL canLiveEnabled;
 @property (nonatomic, assign) BOOL lightTheme;
 @property (nonatomic, assign) BOOL webLoaded;
 @property (nonatomic, copy) NSString *lastBleStatusText;
@@ -47,6 +48,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.lastBleConnected = NO;
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
+    self.canLiveEnabled = NO;
+    [self.pendingCanFrames removeAllObjects];
     self.lastFrameStartSec = 0;
     self.lastDebugPushSec = 0;
     self.rawNotifyCount = 0;
@@ -64,6 +67,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.rxDataBuffer = [NSMutableData data];
     self.frameDataParts = [NSMutableDictionary dictionary];
     self.pendingCanFrames = [NSMutableArray array];
+    self.canLiveEnabled = NO;
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     [config.userContentController addScriptMessageHandler:self name:@"bleConnect"];
@@ -170,6 +174,13 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     if (self.rxCharacteristic.properties & CBCharacteristicPropertyWriteWithoutResponse) {
         writeType = CBCharacteristicWriteWithoutResponse;
     }
+    if ([command hasPrefix:@"CANLIVE:ON"]) {
+        self.canLiveEnabled = YES;
+    } else if ([command hasPrefix:@"CANLIVE:OFF"]) {
+        self.canLiveEnabled = NO;
+        [self cancelCanFlushTimer];
+        [self.pendingCanFrames removeAllObjects];
+    }
     [self.peripheral writeValue:data forCharacteristic:self.rxCharacteristic type:writeType];
 
     NSString *js = [NSString stringWithFormat:@"window.onCommandStatus && window.onCommandStatus('%@', true, 'Đã gửi');", [self escapeForJS:command]];
@@ -248,7 +259,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 - (void)onCanFlushTimerFired {
     self.canFlushTimer = nil;
-    if (self.pendingCanFrames.count == 0) return;
+    if (!self.canLiveEnabled || self.pendingCanFrames.count == 0) { [self.pendingCanFrames removeAllObjects]; return; }
     NSArray *batch = [self.pendingCanFrames copy];
     [self.pendingCanFrames removeAllObjects];
     NSError *err = nil;
@@ -496,12 +507,14 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     // Tách riêng can_frames sang hàng đợi 0.4s -> CAN Live KHÔNG BAO GIỜ làm giật/nhảy Tab 0!
     NSMutableDictionary *telemetryOnly = [dict mutableCopy];
     id canFrames = telemetryOnly[@"can_frames"];
-    if ([canFrames isKindOfClass:[NSArray class]] && [(NSArray *)canFrames count] > 0) {
-        [self.pendingCanFrames addObjectsFromArray:(NSArray *)canFrames];
-        if (self.pendingCanFrames.count > 60) {
-            [self.pendingCanFrames removeObjectsInRange:NSMakeRange(0, self.pendingCanFrames.count - 60)];
+    if (canFrames != nil) {
+        if (self.canLiveEnabled && [canFrames isKindOfClass:[NSArray class]] && [(NSArray *)canFrames count] > 0) {
+            [self.pendingCanFrames addObjectsFromArray:(NSArray *)canFrames];
+            if (self.pendingCanFrames.count > 60) {
+                [self.pendingCanFrames removeObjectsInRange:NSMakeRange(0, self.pendingCanFrames.count - 60)];
+            }
+            [self scheduleCanFlushTimer];
         }
-        [self scheduleCanFlushTimer];
         [telemetryOnly removeObjectForKey:@"can_frames"];
     }
 

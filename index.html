@@ -283,6 +283,46 @@
           background: linear-gradient(90deg, #00B0FF, var(--accent));
           -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
         }
+        .charge-eta-box {
+          display: none;
+          margin-top: 7px;
+          padding: 6px 8px;
+          border-radius: 10px;
+          background: rgba(0, 230, 118, 0.08);
+          border: 1px solid rgba(0, 230, 118, 0.28);
+        }
+        .charge-eta-box.active { display: block; }
+        .charge-eta-head {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center;
+          font-size: 9.5px; font-weight: 700; margin-bottom: 4px;
+        }
+        .charge-eta-lbl { color: var(--accent); letter-spacing: 0.3px; }
+        .charge-eta-txt { color: var(--text-main); }
+        .charge-eta-track {
+          position: relative;
+          width: 100%; height: 7px;
+          background: var(--card-soft);
+          border-radius: var(--radius-pill);
+          overflow: hidden;
+          border: 1px solid var(--card-border);
+        }
+        .charge-eta-base {
+          position: absolute; left: 0; top: 0; height: 100%; width: 0%;
+          background: rgba(0, 176, 255, 0.45);
+        }
+        .charge-eta-fill {
+          position: relative; height: 100%; width: 0%;
+          border-radius: var(--radius-pill);
+          background: linear-gradient(90deg, #00B0FF, #00E676);
+          -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
+        }
+        .charge-eta-foot {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 9px; color: var(--text-sub); margin-top: 3px; font-weight: 600;
+        }
 
         .quick-strip {
           display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
@@ -592,6 +632,22 @@
                                 <div class="progress-fill" id="mainProgressBar"></div>
                             </div>
 
+                            <div class="charge-eta-box" id="chargeEtaBox">
+                                <div class="charge-eta-head">
+                                    <span class="charge-eta-lbl" id="chargeEtaLbl">DỰ ĐOÁN SẠC ĐẦY</span>
+                                    <span class="charge-eta-txt" id="chargeEtaTxt">Đang đo...</span>
+                                </div>
+                                <div class="charge-eta-track">
+                                    <div class="charge-eta-base" id="chargeEtaBase"></div>
+                                    <div class="charge-eta-fill" id="chargeEtaFill"></div>
+                                </div>
+                                <div class="charge-eta-foot">
+                                    <span id="chargeEtaStart">Từ --%</span>
+                                    <span id="chargeEtaPwr">-- W</span>
+                                    <span>Đầy 100%</span>
+                                </div>
+                            </div>
+
                             <div class="quick-strip">
                                 <div class="quick-item"><div class="quick-box"><div class="quick-lbl">ĐIỆN ÁP</div><div class="quick-val" id="qVolt">0.00 V</div></div></div>
                                 <div class="quick-item"><div class="quick-box"><div class="quick-lbl">DÒNG</div><div class="quick-val" id="qCurr">0.0 A</div></div></div>
@@ -829,8 +885,8 @@
                         <span class="card-tag" id="canLiveState">Tắt</span>
                     </div>
                     <div class="btn-row">
-                        <div class="btn-col half"><button class="ctrl-btn green" style="padding:9px;" onclick="sendCmd('CANLIVE:ON:ALL')">Bật CAN Live (ALL)</button></div>
-                        <div class="btn-col half"><button class="ctrl-btn red" style="padding:9px;" onclick="sendCmd('CANLIVE:OFF')">Tắt CAN Live</button></div>
+                        <div class="btn-col half"><button class="ctrl-btn green" style="padding:9px;" onclick="window.__canLiveUiOn=true;setText('canLiveState','Đang chạy');sendCmd('CANLIVE:ON:ALL')">Bật CAN Live (ALL)</button></div>
+                        <div class="btn-col half"><button class="ctrl-btn red" style="padding:9px;" onclick="window.__canLiveUiOn=false;setText('canLiveState','Tắt');sendCmd('CANLIVE:OFF')">Tắt CAN Live</button></div>
                     </div>
                     <pre class="raw-pre" id="canFramesPre">Chưa có khung can_frames...</pre>
                 </div>
@@ -1024,10 +1080,18 @@
       updateTopPktChip();
     };
 
+    function formatEtaClock(sec) {
+      if (!sec || sec <= 0) return 'Sắp đầy';
+      var endDt = new Date(Date.now() + sec * 1000);
+      return formatEta(sec) + ' • ' + pad2(endDt.getHours()) + ':' + pad2(endDt.getMinutes());
+    }
+
     setInterval(function() {
       if (isChargingSession && lockedEtaSeconds !== null && lockedEtaSeconds > 0) {
         lockedEtaSeconds--;
-        document.getElementById('rightBadgeVal').innerText = formatEta(lockedEtaSeconds);
+        var etaTxt = formatEtaClock(lockedEtaSeconds);
+        document.getElementById('rightBadgeVal').innerText = etaTxt;
+        setText('chargeEtaTxt', etaTxt);
       }
     }, 1000);
 
@@ -1148,7 +1212,7 @@
 
     // Luồng CAN Live tách riêng hoàn toàn khỏi Tab 0 (Xe & Pin) -> bật CAN Live không làm nhảy số!
     window.appendCanFrames = function(frames) {
-      if (!frames || !frames.length) return;
+      if (!window.__canLiveUiOn || !frames || !frames.length) return;
       var nowObj = new Date();
       var timeStr = pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes()) + ':' + pad2(nowObj.getSeconds());
       for (var ci = 0; ci < frames.length; ci++) {
@@ -1233,8 +1297,13 @@
       var soc = Number(pickDefined(d.soc, lastGood.soc, 0));
       var soh = pickDefined(d.soh, lastGood.soh, null);
       var volt = Number(pickDefined(d.voltage, d.volt, d.v, fallbackVolt, 0));
-      var curr = Number(pickDefined(d.current, d.curr, d.i, lastGood.current, 0));
-      var pwr = Number(pickDefined(d.power, d.pwr, d.p, volt * curr));
+      var rawCurr = Number(pickDefined(d.current, d.curr, d.i, lastGood.current, 0));
+      var rawPwr = Number(pickDefined(d.power, d.pwr, d.p, volt * rawCurr));
+      // Đảo dấu hiển thị: (-) là XẢ, (+) là SẠC / REGEN
+      var curr = -rawCurr;
+      var pwr = -rawPwr;
+      if (Math.abs(curr) < 0.01) curr = 0;
+      if (Math.abs(pwr) < 0.5) pwr = 0;
       var spd = Number(pickDefined(d.speedKmh, d.spd, lastGood.speedKmh, 0));
       var cyc = pickDefined(d.cycles, d.cyc, lastGood.cycles, null);
       var odo = pickDefined(d.odoMcuKm, d.odo, lastGood.odo, null);
@@ -1246,7 +1315,7 @@
       if (isValidNum(soc) && soc > 0) merged.soc = soc;
       if (isValidNum(soh) && soh > 0) merged.soh = soh;
       if (isValidNum(volt) && volt > 10) merged.voltage = volt;
-      if (isValidNum(curr)) merged.current = curr;
+      if (isValidNum(rawCurr)) merged.current = rawCurr;
       if (isValidNum(spd)) merged.speedKmh = spd;
       if (isValidNum(cyc)) merged.cycles = cyc;
       if (isValidNum(odo) && odo > 0) merged.odo = odo;
@@ -1262,8 +1331,8 @@
       var driveMode = (pickDefined(d.driveMode, d.mode, d.v_state, d.status, '') + '').toUpperCase();
       var chargerOn = !!(pickDefined(d.chargerOn, d.chg, false) || driveMode === 'CHARGING');
       var brakeOn = !!pickDefined(d.brakeActive, d.brk, false);
-      var regenFlag = !!(pickDefined(d.regenActive, d.reg, false) || (curr < -0.5 && !chargerOn));
-      var pState = d.p_state || (chargerOn ? 'CHARGING' : (regenFlag ? 'REGEN' : (curr > 0.2 ? 'DISCHARGING' : 'IDLE')));
+      var regenFlag = !!(pickDefined(d.regenActive, d.reg, false) || (curr > 0.5 && !chargerOn));
+      var pState = d.p_state || (chargerOn ? 'CHARGING' : (regenFlag ? 'REGEN' : (curr < -0.2 ? 'DISCHARGING' : 'IDLE')));
 
       var c3Online = !!(pickDefined(d.c3Online, d.c3, false));
       var sdReady = !!(pickDefined(d.sdReady, d.sdOk, d.sd, false));
@@ -1288,18 +1357,33 @@
       document.getElementById('statusDot').style.boxShadow = '0 0 10px ' + st.color;
 
       if (pState === 'CHARGING') {
+        var absChgW = Math.abs(pwr);
         if (!isChargingSession) {
           isChargingSession = true; sessionStartWh = wh; sessionStartSoc = soc;
           sessionStartTimestamp = Date.now();
           sessionStartTime = pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes());
-          emaChargePowerW = Math.abs(pwr);
-        } else {
-          emaChargePowerW = (emaChargePowerW * 0.85) + (Math.abs(pwr) * 0.15);
+          emaChargePowerW = absChgW > 30 ? absChgW : 0;
+        } else if (absChgW > 30) {
+          emaChargePowerW = (emaChargePowerW > 30) ? ((emaChargePowerW * 0.85) + (absChgW * 0.15)) : absChgW;
         }
         var sohPct = isValidNum(soh) ? Number(soh) : 100;
-        var missingWh = Math.max(0, (2000 * (sohPct / 100)) - wh);
-        var calcEtaSec = emaChargePowerW > 50 ? Math.round((missingWh / emaChargePowerW) * 3600 * 1.12) : 0;
-        if (lockedEtaSeconds === null || calcEtaSec < lockedEtaSeconds) lockedEtaSeconds = calcEtaSec;
+        var capWh = 2000 * (sohPct / 100);
+        var missingWh = Math.max(0, capWh - wh);
+        var cvFactor = (soc >= 90) ? 1.25 : 1.12;
+        if (soc >= 99.5 || missingWh <= 10) {
+          lockedEtaSeconds = 0;
+          document.getElementById('rightBadgeVal').innerText = 'Sắp đầy';
+        } else if (emaChargePowerW > 30) {
+          var calcEtaSec = Math.round((missingWh / emaChargePowerW) * 3600 * cvFactor);
+          if (lockedEtaSeconds === null || Math.abs(calcEtaSec - lockedEtaSeconds) > 120) {
+            lockedEtaSeconds = calcEtaSec;
+          } else {
+            lockedEtaSeconds = Math.round((lockedEtaSeconds * 0.8) + (calcEtaSec * 0.2));
+          }
+          document.getElementById('rightBadgeVal').innerText = formatEtaClock(lockedEtaSeconds);
+        } else {
+          document.getElementById('rightBadgeVal').innerText = 'Đang đo...';
+        }
         var chargedWh = Math.max(0, wh - sessionStartWh);
         document.getElementById('mainBigVal').innerText = soc.toFixed(1);
         document.getElementById('mainBigUnit').innerText = '%';
@@ -1308,8 +1392,21 @@
         document.getElementById('card2Title').innerText = 'ĐÃ NẠP';
         document.getElementById('card2Val').innerText = '+' + chargedWh.toFixed(0) + ' Wh';
         document.getElementById('card2Sub').innerText = 'Từ ' + sessionStartSoc.toFixed(0) + '% • ' + wh + ' Wh';
-        document.getElementById('stageShortTag').innerText = (soc >= 92 && Math.abs(curr) < 3.5) ? 'CV' : 'CC';
+        var chgStage = (soc >= 92 && Math.abs(curr) < 3.5) ? 'CV' : 'CC';
+        document.getElementById('stageShortTag').innerText = chgStage;
+        var etaBox = document.getElementById('chargeEtaBox');
+        if (etaBox) etaBox.classList.add('active');
+        setText('chargeEtaLbl', 'DỰ ĐOÁN SẠC ĐẦY • ' + chgStage);
+        setText('chargeEtaTxt', document.getElementById('rightBadgeVal').innerText);
+        setText('chargeEtaStart', 'Từ ' + sessionStartSoc.toFixed(0) + '%');
+        setText('chargeEtaPwr', (emaChargePowerW > 0 ? Math.round(emaChargePowerW) : Math.round(absChgW)) + ' W');
+        var etaBaseEl = document.getElementById('chargeEtaBase');
+        var etaFillEl = document.getElementById('chargeEtaFill');
+        if (etaBaseEl) etaBaseEl.style.width = Math.max(0, Math.min(100, sessionStartSoc)) + '%';
+        if (etaFillEl) etaFillEl.style.width = Math.max(0, Math.min(100, soc)) + '%';
       } else {
+        var etaBoxOff = document.getElementById('chargeEtaBox');
+        if (etaBoxOff) etaBoxOff.classList.remove('active');
         if (isChargingSession) {
           var durMin = Math.max(1, Math.round((Date.now() - sessionStartTimestamp) / 60000));
           saveChargeHistory(sessionStartTime, pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes()), durMin, sessionStartSoc, soc, Math.max(0, wh - sessionStartWh));
@@ -1343,8 +1440,8 @@
         if (minSessVolt === null || volt < minSessVolt) minSessVolt = volt;
         if (maxSessVolt === null || volt > maxSessVolt) maxSessVolt = volt;
       }
-      if (curr > maxDisCurr) maxDisCurr = curr;
-      if (curr < maxChgCurr) maxChgCurr = curr;
+      if (curr < maxDisCurr) maxDisCurr = curr;
+      if (curr > maxChgCurr) maxChgCurr = curr;
 
       if (hasTelemetry) {
         pwrHistory.push(pwr); if (pwrHistory.length > MAX_POINTS) pwrHistory.shift();
