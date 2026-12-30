@@ -20,9 +20,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, assign) NSTimeInterval lastDebugPushSec;
 @property (nonatomic, strong) NSTimer *rssiTimer;
 @property (nonatomic, strong) NSTimer *flushTimer;
-@property (nonatomic, strong) NSTimer *canFlushTimer;
-@property (nonatomic, strong) NSMutableArray *pendingCanFrames;
-@property (nonatomic, assign) BOOL canLiveEnabled;
 @property (nonatomic, assign) BOOL lightTheme;
 @property (nonatomic, assign) BOOL webLoaded;
 @property (nonatomic, copy) NSString *lastBleStatusText;
@@ -48,8 +45,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.lastBleConnected = NO;
     self.currentFrameSeq = -1;
     self.expectedFrameTotal = 0;
-    self.canLiveEnabled = NO;
-    [self.pendingCanFrames removeAllObjects];
     self.lastFrameStartSec = 0;
     self.lastDebugPushSec = 0;
     self.rawNotifyCount = 0;
@@ -66,8 +61,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.view.backgroundColor = [UIColor colorWithRed:5/255.0 green:6/255.0 blue:8/255.0 alpha:1.0];
     self.rxDataBuffer = [NSMutableData data];
     self.frameDataParts = [NSMutableDictionary dictionary];
-    self.pendingCanFrames = [NSMutableArray array];
-    self.canLiveEnabled = NO;
 
     WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
     [config.userContentController addScriptMessageHandler:self name:@"bleConnect"];
@@ -96,7 +89,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)dealloc {
     [self stopRssiTimer];
     [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -177,10 +169,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     if ([command hasPrefix:@"CANLIVE:ON"]) {
         self.canLiveEnabled = YES;
     } else if ([command hasPrefix:@"CANLIVE:OFF"]) {
-        self.canLiveEnabled = NO;
-        [self cancelCanFlushTimer];
-        [self.pendingCanFrames removeAllObjects];
-    }
+                }
     [self.peripheral writeValue:data forCharacteristic:self.rxCharacteristic type:writeType];
 
     NSString *js = [NSString stringWithFormat:@"window.onCommandStatus && window.onCommandStatus('%@', true, 'Đã gửi');", [self escapeForJS:command]];
@@ -234,41 +223,12 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
 - (void)scheduleFlushTimer {
     [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
     // Sau 0.35s không thấy mảnh tiếp theo của cùng seq -> tự vớt toàn bộ key hợp lệ đẩy lên màn hình
     self.flushTimer = [NSTimer scheduledTimerWithTimeInterval:0.35
                                                        target:self
                                                      selector:@selector(onFlushTimerFired)
                                                      userInfo:nil
                                                       repeats:NO];
-}
-
-- (void)cancelCanFlushTimer {
-    [self.canFlushTimer invalidate];
-    self.canFlushTimer = nil;
-}
-
-- (void)scheduleCanFlushTimer {
-    if (self.canFlushTimer) return;
-    self.canFlushTimer = [NSTimer scheduledTimerWithTimeInterval:0.4
-                                                          target:self
-                                                        selector:@selector(onCanFlushTimerFired)
-                                                        userInfo:nil
-                                                         repeats:NO];
-}
-
-- (void)onCanFlushTimerFired {
-    self.canFlushTimer = nil;
-    if (!self.canLiveEnabled || self.pendingCanFrames.count == 0) { [self.pendingCanFrames removeAllObjects]; return; }
-    NSArray *batch = [self.pendingCanFrames copy];
-    [self.pendingCanFrames removeAllObjects];
-    NSError *err = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:batch options:0 error:&err];
-    if (err || !data) return;
-    NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
-    if (!json) return;
-    NSString *js = [NSString stringWithFormat:@"window.appendCanFrames && window.appendCanFrames(%@);", json];
-    [self evalJS:js];
 }
 
 - (void)onFlushTimerFired {
@@ -297,7 +257,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     } else {
         [self stopRssiTimer];
         [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
         self.rxCharacteristic = nil;
         [self setBleBadge:@"BLE: Đang tắt" connected:NO];
     }
@@ -325,7 +284,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     [self stopRssiTimer];
     [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
     self.rxCharacteristic = nil;
     [self.rxDataBuffer setLength:0];
     [self.frameDataParts removeAllObjects];
@@ -504,19 +462,9 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)sendDictionaryToJS:(NSDictionary *)dict {
     if (!dict || dict.count == 0) return;
 
-    // Tách riêng can_frames sang hàng đợi 0.4s -> CAN Live KHÔNG BAO GIỜ làm giật/nhảy Tab 0!
+    // Đã bỏ hẳn CAN Live Stream: loại bỏ can_frames ngay tầng native để app luôn mượt & không nháy!
     NSMutableDictionary *telemetryOnly = [dict mutableCopy];
-    id canFrames = telemetryOnly[@"can_frames"];
-    if (canFrames != nil) {
-        if (self.canLiveEnabled && [canFrames isKindOfClass:[NSArray class]] && [(NSArray *)canFrames count] > 0) {
-            [self.pendingCanFrames addObjectsFromArray:(NSArray *)canFrames];
-            if (self.pendingCanFrames.count > 60) {
-                [self.pendingCanFrames removeObjectsInRange:NSMakeRange(0, self.pendingCanFrames.count - 60)];
-            }
-            [self scheduleCanFlushTimer];
-        }
-        [telemetryOnly removeObjectForKey:@"can_frames"];
-    }
+    [telemetryOnly removeObjectForKey:@"can_frames"];
 
     if (telemetryOnly.count == 0) return;
 
@@ -568,7 +516,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     // Khi sang gói mới mà gói cũ bị thiếu mảnh -> vớt toàn bộ key hợp lệ của gói cũ đúng 1 lần
     if (seq != self.currentFrameSeq || total != self.expectedFrameTotal || (now - self.lastFrameStartSec) > 3.0) {
         [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
         if (self.frameDataParts.count > 0) {
             [self flushPartialFrameParts];
         }
@@ -582,7 +529,6 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
     if ((NSInteger)self.frameDataParts.count == self.expectedFrameTotal) {
         [self cancelFlushTimer];
-    [self cancelCanFlushTimer];
         NSMutableData *assembled = [NSMutableData data];
         BOOL complete = YES;
         for (NSInteger i = 0; i < self.expectedFrameTotal; i++) {

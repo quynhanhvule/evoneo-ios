@@ -600,7 +600,7 @@
                 <button class="tab-btn active" id="tabBtn0" onclick="switchTab(0)">Xe & Pin</button>
                 <button class="tab-btn" id="tabBtn1" onclick="switchTab(1)">Quạt & Mạch</button>
                 <button class="tab-btn" id="tabBtn2" onclick="switchTab(2)">Lịch sử sạc</button>
-                <button class="tab-btn" id="tabBtn3" onclick="switchTab(3)">CAN & JSON</button>
+                <button class="tab-btn" id="tabBtn3" onclick="switchTab(3)">Chẩn đoán</button>
             </div>
         </div>
     </div>
@@ -881,14 +881,44 @@
             <div class="split-col half">
                 <div class="card-full" style="margin-bottom:0; height:100%;">
                     <div class="card-title">
-                        <span>CAN LIVE STREAM</span>
-                        <span class="card-tag" id="canLiveState">Tắt</span>
+                        <span>CHẨN ĐOÁN NHANH & CẢNH BÁO</span>
+                        <span class="card-tag" id="diagHealthBadge">Chờ dữ liệu</span>
                     </div>
-                    <div class="btn-row">
-                        <div class="btn-col half"><button class="ctrl-btn green" style="padding:9px;" onclick="window.__canLiveUiOn=true;setText('canLiveState','Đang chạy');sendCmd('CANLIVE:ON:ALL')">Bật CAN Live (ALL)</button></div>
-                        <div class="btn-col half"><button class="ctrl-btn red" style="padding:9px;" onclick="window.__canLiveUiOn=false;setText('canLiveState','Tắt');sendCmd('CANLIVE:OFF')">Tắt CAN Live</button></div>
+                    <div class="metrics-grid" style="margin-top:6px;">
+                        <div class="card-wrap" style="width:50%;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>SỨC KHỎE CELL</span></div>
+                                <div class="card-value" style="font-size:15px;" id="diagCellStatus">--</div>
+                                <div class="card-sub" id="diagCellSub">Chờ đo lệch cell</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>TỐC ĐỘ ĐỈNH</span></div>
+                                <div class="card-value" style="font-size:15px;" id="diagMaxSpd">0.0 km/h</div>
+                                <div class="card-sub" id="diagTempStatus">Nhiệt độ: --</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;padding-bottom:0;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>ĐỈNH XẢ / SẠC</span></div>
+                                <div class="card-value" style="font-size:14px;" id="diagCurrPeaks">0.0 / 0.0 A</div>
+                                <div class="card-sub" id="diagPeakW">Đỉnh P: 0 W</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;padding-bottom:0;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>BIÊN ĐỘ ĐIỆN ÁP</span></div>
+                                <div class="card-value" style="font-size:14px;" id="diagVoltBand">--</div>
+                                <div class="card-sub" id="diagBleSummary">BLE: Chờ kết nối</div>
+                            </div>
+                        </div>
                     </div>
-                    <pre class="raw-pre" id="canFramesPre">Chưa có khung can_frames...</pre>
+                    <div class="card-title" style="margin-top:10px;">
+                        <span>NHẬT KÝ BẤT THƯỜNG (LỆCH CELL / QUÁ NHIỆT / BLE)</span>
+                        <span class="card-tag" style="cursor:pointer;" onclick="clearAlertLog()">Xóa nhật ký</span>
+                    </div>
+                    <pre class="raw-pre" id="alertLogPre" style="max-height:175px;">Hệ thống ổn định — chưa ghi nhận cảnh báo nào.</pre>
                 </div>
             </div>
             <div class="split-col half">
@@ -1022,10 +1052,33 @@
     var pwrHistory = [];
     var voltHistory = [];
     var MAX_POINTS = 40;
-    var canLogLines = [];
+    var alertLogs = [];
+    var lastAlertTs = {};
+    var smoothCurr = 0;
+    var smoothPwr = 0;
+    var hasSmoothInit = false;
+    var maxSessSpd = 0;
+    var lastSparkPushTs = 0;
+
+    function addAlertLog(key, msg) {
+      var nowMs = Date.now();
+      if (lastAlertTs[key] && (nowMs - lastAlertTs[key]) < 30000) return;
+      lastAlertTs[key] = nowMs;
+      var dt = new Date();
+      var ts = pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
+      alertLogs.unshift(ts + '  ' + msg);
+      if (alertLogs.length > 20) alertLogs = alertLogs.slice(0, 20);
+      setText('alertLogPre', alertLogs.join('\n'));
+    }
+
+    function clearAlertLog() {
+      alertLogs = [];
+      lastAlertTs = {};
+      setText('alertLogPre', 'Hệ thống ổn định — chưa ghi nhận cảnh báo nào.');
+    }
 
     function resetSessionStats() {
-      peakAbsPwr = 0; minSessVolt = null; maxSessVolt = null; maxDisCurr = 0; maxChgCurr = 0;
+      peakAbsPwr = 0; minSessVolt = null; maxSessVolt = null; maxDisCurr = 0; maxChgCurr = 0; maxSessSpd = 0;
       pwrHistory = []; voltHistory = [];
       document.getElementById('peakPwrVal').innerText = '0 W';
       document.getElementById('voltRangeVal').innerText = '--';
@@ -1050,6 +1103,7 @@
           document.getElementById('vehicleStateText').innerText = 'ĐÃ NỐI • CHỜ DỮ LIỆU';
         }
       } else {
+        if (badge.classList.contains('connected')) addAlertLog('ble_disc', 'Mất kết nối BLE với xe');
         badge.classList.remove('connected');
         if (pktCount === 0) {
           document.getElementById('vehicleStateText').innerText = 'CHỜ BLE XE';
@@ -1210,20 +1264,6 @@
       if (el.innerText !== s) el.innerText = s;
     }
 
-    // Luồng CAN Live tách riêng hoàn toàn khỏi Tab 0 (Xe & Pin) -> bật CAN Live không làm nhảy số!
-    window.appendCanFrames = function(frames) {
-      if (!window.__canLiveUiOn || !frames || !frames.length) return;
-      var nowObj = new Date();
-      var timeStr = pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes()) + ':' + pad2(nowObj.getSeconds());
-      for (var ci = 0; ci < frames.length; ci++) {
-        var f = frames[ci];
-        canLogLines.unshift(timeStr + '  ' + (f.id || '') + '  ' + (f.d || ''));
-      }
-      if (canLogLines.length > 40) canLogLines = canLogLines.slice(0, 40);
-      setText('canFramesPre', canLogLines.join('\n'));
-      setText('canLiveState', 'Đang chạy');
-    };
-
     window.updateTelemetry = function(rawJson) {
       var d;
       try { d = (typeof rawJson === 'string') ? JSON.parse(rawJson) : rawJson; }
@@ -1246,17 +1286,7 @@
       document.getElementById('debugKeyCount').innerText = keyCount + ' key';
       document.getElementById('rawJsonPre').innerText = JSON.stringify(d, null, 2);
 
-      if (d.can_frames && d.can_frames.length) {
-        for (var ci = 0; ci < d.can_frames.length; ci++) {
-          var f = d.can_frames[ci];
-          canLogLines.unshift(timeStr + '  ' + (f.id || '') + '  ' + (f.d || ''));
-        }
-        if (canLogLines.length > 40) canLogLines = canLogLines.slice(0, 40);
-        document.getElementById('canFramesPre').innerText = canLogLines.join('\n');
-      }
-      if (d.canLive !== undefined) {
-        document.getElementById('canLiveState').innerText = d.canLive ? 'Đang chạy' : 'Tắt';
-      }
+
 
       if (d.charge_history && d.charge_history.length) {
         mergeExternalChargeHistory(d.charge_history);
@@ -1300,10 +1330,24 @@
       var rawCurr = Number(pickDefined(d.current, d.curr, d.i, lastGood.current, 0));
       var rawPwr = Number(pickDefined(d.power, d.pwr, d.p, volt * rawCurr));
       // Đảo dấu hiển thị: (-) là XẢ, (+) là SẠC / REGEN
-      var curr = -rawCurr;
-      var pwr = -rawPwr;
-      if (Math.abs(curr) < 0.01) curr = 0;
-      if (Math.abs(pwr) < 0.5) pwr = 0;
+      var targetCurr = -rawCurr;
+      var targetPwr = -rawPwr;
+      // Vùng chết (deadband) khi xe đứng yên: lọc nhiễu 0.0A <-> 0.1A, 1W <-> 6W
+      if (!chargerOn && Math.abs(targetCurr) < 0.25 && Math.abs(spd) < 0.8) {
+        targetCurr = 0;
+        targetPwr = 0;
+      }
+      // Làm mượt EMA để ampe và công suất ổn định, không giật khi gói BLE về lẻ
+      if (!hasSmoothInit) {
+        smoothCurr = targetCurr;
+        smoothPwr = targetPwr;
+        hasSmoothInit = true;
+      } else {
+        smoothCurr = (targetCurr === 0 && Math.abs(smoothCurr) < 0.35) ? 0 : (smoothCurr * 0.65 + targetCurr * 0.35);
+        smoothPwr = (targetPwr === 0 && Math.abs(smoothPwr) < 12) ? 0 : (smoothPwr * 0.65 + targetPwr * 0.35);
+      }
+      var curr = (Math.abs(smoothCurr) < 0.05) ? 0 : smoothCurr;
+      var pwr = (Math.abs(smoothPwr) < 1.0) ? 0 : smoothPwr;
       var spd = Number(pickDefined(d.speedKmh, d.spd, lastGood.speedKmh, 0));
       var cyc = pickDefined(d.cycles, d.cyc, lastGood.cycles, null);
       var odo = pickDefined(d.odoMcuKm, d.odo, lastGood.odo, null);
@@ -1443,14 +1487,16 @@
       if (curr < maxDisCurr) maxDisCurr = curr;
       if (curr > maxChgCurr) maxChgCurr = curr;
 
-      if (hasTelemetry) {
+      var nowSpark = Date.now();
+      if (hasTelemetry && (nowSpark - lastSparkPushTs) >= 1000) {
+        lastSparkPushTs = nowSpark;
         pwrHistory.push(pwr); if (pwrHistory.length > MAX_POINTS) pwrHistory.shift();
         if (volt >= 40) { voltHistory.push(volt); if (voltHistory.length > MAX_POINTS) voltHistory.shift(); }
+        drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0);
+        drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2);
       }
-      document.getElementById('sparkPwrNow').innerText = (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W';
-      document.getElementById('sparkVoltNow').innerText = volt.toFixed(2) + ' V';
-      drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0);
-      drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2);
+      setText('sparkPwrNow', (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W');
+      setText('sparkVoltNow', volt.toFixed(2) + ' V');
 
       var pwrLabelMap = { 'CHARGING': 'SẠC', 'REGEN': 'REGEN', 'DISCHARGING': 'XẢ', 'IDLE': 'IDLE' };
       document.getElementById('powerStateTag').innerText = pwrLabelMap[pState] || pState;
@@ -1520,6 +1566,26 @@
       if (pwrMode !== null) {
         document.getElementById('pwrModeBadge').innerText = (pwrMode == 1) ? 'STANDBY' : 'ACTIVE';
       }
+
+      if (spd > maxSessSpd) maxSessSpd = spd;
+      setText('diagMaxSpd', maxSessSpd.toFixed(1) + ' km/h');
+      setText('diagCurrPeaks', maxDisCurr.toFixed(1) + ' / +' + maxChgCurr.toFixed(1) + ' A');
+      setText('diagPeakW', 'Đỉnh P: ' + peakAbsPwr.toFixed(0) + ' W');
+      if (minSessVolt !== null && maxSessVolt !== null) {
+        setText('diagVoltBand', minSessVolt.toFixed(1) + '–' + maxSessVolt.toFixed(1) + ' V');
+      }
+      var cellTxt = (cDel > 35) ? 'Cần cân bằng' : (cDel > 15 ? 'Bình thường' : 'Rất đều');
+      setText('diagCellStatus', cDel > 0 ? (cellTxt + ' (' + cDel + ' mV)') : '--');
+      setText('diagCellSub', cMin > 0 ? ('#' + cMinId + ' ' + cMin.toFixed(3) + 'V • #' + cMaxId + ' ' + cMax.toFixed(3) + 'V') : 'Chờ đo lệch cell');
+      var tBatN = Number(tBat);
+      var tMosN = Number(tMos);
+      setText('diagTempStatus', !isNaN(tBatN) ? ('Pin: ' + tBatN + '°C • PCB: ' + tMos + '°C') : 'Nhiệt độ: --');
+      setText('diagBleSummary', 'Gói: ' + pktCount + ' • RSSI: ' + (lastRssi !== null ? (lastRssi + ' dBm') : '--'));
+      var hasWarn = (!isNaN(tBatN) && tBatN >= 45) || (!isNaN(tMosN) && tMosN >= 60) || (cDel > 40);
+      setText('diagHealthBadge', hasWarn ? 'CẦN LƯU Ý' : 'ỔN ĐỊNH');
+      if (cDel > 40) addAlertLog('cell_diff', 'Lệch cell cao: ' + cDel + ' mV (#' + cMaxId + '/#' + cMinId + ')');
+      if (!isNaN(tBatN) && tBatN >= 45) addAlertLog('temp_bat', 'Nhiệt độ pin cao: ' + tBatN + '°C');
+      if (!isNaN(tMosN) && tMosN >= 60) addAlertLog('temp_mos', 'Nhiệt độ PCB/BMS cao: ' + tMosN + '°C');
 
       var bleEl = document.getElementById('bleBadge');
       if (!bleEl || bleEl.innerText.indexOf('Đã nối') === -1) {
