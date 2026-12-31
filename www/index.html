@@ -869,7 +869,7 @@
             </div>
             <div class="btn-row">
                 <div class="btn-col half"><button class="ctrl-btn blue" style="padding:10px;" onclick="sendCmd('CHG:SYNC')">Đồng bộ từ thẻ SD (CHG:SYNC)</button></div>
-                <div class="btn-col half"><button class="ctrl-btn red" style="padding:10px;" onclick="clearHistory()">Xóa lịch sử lưu trên máy</button></div>
+                <div class="btn-col half"><button class="ctrl-btn red" style="padding:10px;" onclick="clearHistory()">Làm mới danh sách từ thẻ SD</button></div>
             </div>
         </div>
         <div class="history-grid" id="historyList"></div>
@@ -1084,8 +1084,8 @@
       document.getElementById('voltRangeVal').innerText = '--';
       document.getElementById('maxDisVal').innerText = '0.0 A';
       document.getElementById('maxChgVal').innerText = '0.0 A';
-      drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0);
-      drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2);
+      drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0, 80);
+      drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2, 1.0);
       showToast('Đã đặt lại biên độ phiên');
     }
 
@@ -1156,7 +1156,7 @@
       return h > 0 ? (h + "g " + m + "p") : (m + " phút");
     }
 
-    function drawSparkline(polyId, arr, maxId, minId, unit, decimals) {
+    function drawSparkline(polyId, arr, maxId, minId, unit, decimals, minSpan) {
       var poly = document.getElementById(polyId);
       if (!poly) return;
       if (arr.length < 2) {
@@ -1173,12 +1173,15 @@
       document.getElementById(maxId).innerText = 'Max: ' + maxV.toFixed(decimals) + unit;
       document.getElementById(minId).innerText = 'Min: ' + minV.toFixed(decimals) + unit;
 
-      var span = maxV - minV;
-      if (span < 0.01) span = 1;
+      var rawSpan = maxV - minV;
+      var floorSpan = minSpan || 1;
+      var dispSpan = Math.max(rawSpan, floorSpan);
+      var mid = (maxV + minV) / 2;
+      var lo = mid - (dispSpan / 2);
       var pts = [];
       for (i = 0; i < arr.length; i++) {
         var x = (i / (arr.length - 1)) * 320;
-        var y = 51 - (((arr[i] - minV) / span) * 44);
+        var y = 51 - (((arr[i] - lo) / dispSpan) * 44);
         pts.push(x.toFixed(1) + ',' + y.toFixed(1));
       }
       poly.setAttribute('points', pts.join(' '));
@@ -1453,7 +1456,6 @@
         if (etaBoxOff) etaBoxOff.classList.remove('active');
         if (isChargingSession) {
           var durMin = Math.max(1, Math.round((Date.now() - sessionStartTimestamp) / 60000));
-          saveChargeHistory(sessionStartTime, pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes()), durMin, sessionStartSoc, soc, Math.max(0, wh - sessionStartWh));
           isChargingSession = false; lockedEtaSeconds = null;
         }
         if (spd > 0.8) {
@@ -1492,8 +1494,8 @@
         lastSparkPushTs = nowSpark;
         pwrHistory.push(pwr); if (pwrHistory.length > MAX_POINTS) pwrHistory.shift();
         if (volt >= 40) { voltHistory.push(volt); if (voltHistory.length > MAX_POINTS) voltHistory.shift(); }
-        drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0);
-        drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2);
+        drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0, 80);
+        drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2, 1.0);
       }
       setText('sparkPwrNow', (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W');
       setText('sparkVoltNow', volt.toFixed(2) + ' V');
@@ -1593,45 +1595,52 @@
       }
     };
 
+    // Chỉ đọc và hiển thị lịch sử sạc trực tiếp từ thẻ nhớ SD (không lưu cục bộ trên iPad)
+    var sdChargeHistory = [];
+    try {
+      localStorage.removeItem('evoneo_charge_logs');
+      localStorage.removeItem('evoneo_active_charge');
+    } catch (e) {}
+
     function mergeExternalChargeHistory(arr) {
-      var list = JSON.parse(localStorage.getItem('evoneo_charge_logs') || '[]');
+      if (!arr || !arr.length) return;
       var map = {};
       var i;
-      for (i = 0; i < list.length; i++) map[list[i].date + '|' + list[i].timeRange] = list[i];
+      for (i = 0; i < sdChargeHistory.length; i++) {
+        map[(sdChargeHistory[i].date || '') + '|' + (sdChargeHistory[i].timeRange || '')] = sdChargeHistory[i];
+      }
+      var addedCount = 0;
       for (i = 0; i < arr.length; i++) {
         var o = arr[i];
         var whAdded = Number(pickDefined(o.addedWh, o.wh, 0));
-        if (whAdded < 15) continue;
+        var dSoc = Math.max(0, Number(o.endSoc || 0) - Number(o.startSoc || 0));
+        if (whAdded < 15 && dSoc < 2) continue;
         var key = (o.date || '') + '|' + (o.timeRange || '');
         map[key] = {
-          date: o.date || '--', timeRange: o.timeRange || '--',
+          date: o.date || '--',
+          timeRange: o.timeRange || '--',
           durationMin: Math.max(1, Math.round(Number(pickDefined(o.durationMin, (o.durationSec || 60) / 60)))),
           startSoc: '' + Number(o.startSoc || 0).toFixed(0),
           endSoc: '' + Number(o.endSoc || 0).toFixed(0),
-          deltaSoc: '' + Math.max(0, Number(o.endSoc || 0) - Number(o.startSoc || 0)).toFixed(0),
+          deltaSoc: '' + dSoc.toFixed(0),
           addedWh: whAdded.toFixed(0),
           addedKwh: (whAdded / 1000).toFixed(2),
           avgPower: Math.round(Number(o.avgPower || 0))
         };
+        addedCount++;
       }
       var merged = [];
       for (var k in map) { if (map.hasOwnProperty(k)) merged.push(map[k]); }
-      localStorage.setItem('evoneo_charge_logs', JSON.stringify(merged.slice(0, 40)));
-    }
-
-    function saveChargeHistory(startTime, endTime, durationMin, startSoc, endSoc, addedWh) {
-      if (addedWh < 15) return;
-      var list = JSON.parse(localStorage.getItem('evoneo_charge_logs') || '[]');
-      var avgPower = durationMin > 0 ? Math.round((addedWh * 60) / durationMin) : 0;
-      var dt = new Date();
-      var dateStr = pad2(dt.getDate()) + '/' + pad2(dt.getMonth() + 1) + '/' + dt.getFullYear();
-      list.unshift({
-        date: dateStr, timeRange: startTime + ' – ' + endTime, durationMin: durationMin,
-        startSoc: startSoc.toFixed(0), endSoc: endSoc.toFixed(0),
-        deltaSoc: Math.max(0, endSoc - startSoc).toFixed(0),
-        addedWh: addedWh.toFixed(0), addedKwh: (addedWh / 1000).toFixed(2), avgPower: avgPower
+      merged.sort(function(a, b) {
+        var ta = (a.date || '') + ' ' + (a.timeRange || '');
+        var tb = (b.date || '') + ' ' + (b.timeRange || '');
+        return tb.localeCompare(ta);
       });
-      localStorage.setItem('evoneo_charge_logs', JSON.stringify(list.slice(0, 40)));
+      sdChargeHistory = merged.slice(0, 60);
+      if (addedCount > 0) {
+        showToast('Đã đọc ' + sdChargeHistory.length + ' phiên sạc từ thẻ SD');
+      }
+      renderHistory();
     }
 
     function formatDuration(mins) {
@@ -1640,21 +1649,21 @@
     }
 
     function renderHistory() {
-      var list = JSON.parse(localStorage.getItem('evoneo_charge_logs') || '[]');
+      var list = sdChargeHistory;
       var container = document.getElementById('historyList');
       var totalKwh = 0, i;
       for (i = 0; i < list.length; i++) totalKwh += parseFloat(list[i].addedKwh || 0);
-      document.getElementById('historySummary').innerText = list.length + ' phiên • Tổng +' + totalKwh.toFixed(2) + ' kWh';
+      document.getElementById('historySummary').innerText = list.length + ' phiên từ thẻ SD • Tổng +' + totalKwh.toFixed(2) + ' kWh';
 
       if (list.length === 0) {
-        container.innerHTML = '<div style="width:100%;padding:0 5px;"><div class="card-full" style="text-align:center;color:var(--text-sub);padding:26px;">Chưa có phiên sạc nào được lưu.</div></div>';
+        container.innerHTML = '<div style="width:100%;padding:0 5px;"><div class="card-full" style="text-align:center;color:var(--text-sub);padding:26px;">Chưa có dữ liệu từ thẻ SD. Bấm "Đồng bộ từ thẻ SD (CHG:SYNC)" để đọc lại.</div></div>';
         return;
       }
       var html = '';
       for (i = 0; i < list.length; i++) {
         var item = list[i];
         html += '<div class="history-item-wrap"><div class="history-card">' +
-          '<div class="hc-top"><span class="hc-badge">Lần #' + (list.length - i) + '</span><span class="hc-time">' + item.date + ' • ' + item.timeRange + '</span></div>' +
+          '<div class="hc-top"><span class="hc-badge">Lần #' + (list.length - i) + ' • Thẻ SD</span><span class="hc-time">' + item.date + ' • ' + item.timeRange + '</span></div>' +
           '<div class="hc-grid">' +
             '<div class="hc-col"><div class="hc-box"><div class="hc-box-lbl">Mức Pin</div><div class="hc-box-val">' + item.startSoc + '% → ' + item.endSoc + '%</div><div class="hc-box-sub" style="color:#00C853;">+' + item.deltaSoc + '%</div></div></div>' +
             '<div class="hc-col"><div class="hc-box"><div class="hc-box-lbl">Đã nạp</div><div class="hc-box-val" style="color:#00C853;">+' + item.addedKwh + ' kWh</div><div class="hc-box-sub">' + item.addedWh + ' Wh</div></div></div>' +
@@ -1665,10 +1674,9 @@
     }
 
     function clearHistory() {
-      if (confirm('Xóa toàn bộ lịch sử sạc đã lưu trên iPad?')) {
-        localStorage.removeItem('evoneo_charge_logs');
-        renderHistory();
-      }
+      sdChargeHistory = [];
+      renderHistory();
+      sendCmd('CHG:SYNC');
     }
 </script>
 </body>
