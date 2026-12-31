@@ -331,6 +331,11 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                     [self sendBleCommand:@"PWR:ACTIVE"];
                 }
             });
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected && self.rxCharacteristic) {
+                    [self sendBleCommand:@"CHG:SYNC"];
+                }
+            });
         }
     }
 }
@@ -423,6 +428,40 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         id obj = [NSJSONSerialization JSONObjectWithData:tinyData options:0 error:nil];
         if ([obj isKindOfClass:[NSDictionary class]] && obj[k]) {
             extracted[k] = obj[k];
+        }
+    }
+    // Hỗ trợ vớt riêng mảng object "charge_history":[{...},...] từ lệnh CHG:SYNC (thẻ SD)
+    NSRange chKey = [clean rangeOfString:@"\"charge_history\"\s*:\s*\[" options:NSRegularExpressionSearch];
+    if (chKey.location != NSNotFound) {
+        NSUInteger arrStart = chKey.location + chKey.length - 1;
+        NSInteger depth = 0;
+        BOOL inStr = NO;
+        BOOL esc = NO;
+        NSUInteger arrEnd = NSNotFound;
+        for (NSUInteger i = arrStart; i < clean.length; i++) {
+            unichar ch = [clean characterAtIndex:i];
+            if (inStr) {
+                if (esc) { esc = NO; }
+                else if (ch == '\\') { esc = YES; }
+                else if (ch == '"') { inStr = NO; }
+            } else {
+                if (ch == '"') { inStr = YES; }
+                else if (ch == '[') { depth++; }
+                else if (ch == ']') {
+                    depth--;
+                    if (depth == 0) { arrEnd = i; break; }
+                }
+            }
+        }
+        if (arrEnd != NSNotFound && arrEnd > arrStart) {
+            NSString *arrStr = [clean substringWithRange:NSMakeRange(arrStart, arrEnd - arrStart + 1)];
+            NSData *arrData = [arrStr dataUsingEncoding:NSUTF8StringEncoding];
+            if (arrData) {
+                id arrObj = [NSJSONSerialization JSONObjectWithData:arrData options:0 error:nil];
+                if ([arrObj isKindOfClass:[NSArray class]] && [(NSArray *)arrObj count] > 0) {
+                    extracted[@"charge_history"] = arrObj;
+                }
+            }
         }
     }
     return extracted;
