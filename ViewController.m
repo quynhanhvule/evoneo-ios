@@ -191,11 +191,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                 }
     [self.peripheral writeValue:data forCharacteristic:self.rxCharacteristic type:writeType];
 
-    if ([command hasPrefix:@"CHG:"]) {
-        NSString *dbg = [NSString stringWithFormat:@"NATIVE_v16 CMD_SENT: %@", command];
-        NSString *ajs = [NSString stringWithFormat:@"window.addAlertLog && window.addAlertLog('chg_cmd_%ld', '%@');", (long)[[NSDate date] timeIntervalSince1970], [self escapeForJS:dbg]];
-        [self evalJS:ajs];
-    }
+
     NSString *js = [NSString stringWithFormat:@"window.onCommandStatus && window.onCommandStatus('%@', true, 'Đã gửi');", [self escapeForJS:command]];
     [self evalJS:js];
 }
@@ -695,11 +691,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                           [preview rangeOfString:@".csv" options:NSCaseInsensitiveSearch].location != NSNotFound ||
                           [preview rangeOfString:@"ERR" options:NSCaseInsensitiveSearch].location != NSNotFound ||
                           [preview rangeOfString:@"|" options:0].location == NSNotFound);
-    if (isInteresting) {
-        NSString *msg = [NSString stringWithFormat:@"NATIVE_v16 RX_CHG: %@", preview.length > 150 ? [preview substringToIndex:150] : preview];
-        NSString *ajs = [NSString stringWithFormat:@"window.addAlertLog && window.addAlertLog('rx_%lu', '%@');", (unsigned long)self.rawNotifyCount, [self escapeForJS:msg]];
-        [self evalJS:ajs];
-    }
+
     [self sendRawDebugToJS:dbg force:(self.rawNotifyCount <= 3 || isInteresting)];
 
     if ([self findByte:'\n' inData:cleanChunk from:0] < 0) {
