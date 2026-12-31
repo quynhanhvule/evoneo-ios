@@ -318,10 +318,31 @@
           background: linear-gradient(90deg, #00B0FF, #00E676);
           -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
         }
+        .charge-eta-slider {
+          position: absolute; left: -2px; top: -10px;
+          width: calc(100% + 4px); height: 27px;
+          margin: 0; padding: 0;
+          background: transparent;
+          -webkit-appearance: none; appearance: none;
+          z-index: 4; cursor: pointer;
+        }
+        .charge-eta-slider:focus { outline: none; }
+        .charge-eta-slider::-webkit-slider-thumb {
+          -webkit-appearance: none; appearance: none;
+          width: 16px; height: 16px; border-radius: 50%;
+          background: #FFFFFF;
+          border: 2px solid #00E676;
+          box-shadow: 0 0 8px rgba(0, 230, 118, 0.75);
+        }
+        .charge-eta-marker {
+          position: absolute; top: 0; height: 100%; width: 2px;
+          background: rgba(255, 255, 255, 0.85);
+          z-index: 2; pointer-events: none;
+        }
         .charge-eta-foot {
           display: -webkit-flex; display: flex;
           -webkit-justify-content: space-between; justify-content: space-between;
-          font-size: 9px; color: var(--text-sub); margin-top: 3px; font-weight: 600;
+          font-size: 9px; color: var(--text-sub); margin-top: 5px; font-weight: 600;
         }
 
         .quick-strip {
@@ -637,14 +658,16 @@
                                     <span class="charge-eta-lbl" id="chargeEtaLbl">DỰ ĐOÁN SẠC ĐẦY</span>
                                     <span class="charge-eta-txt" id="chargeEtaTxt">Đang đo...</span>
                                 </div>
-                                <div class="charge-eta-track">
+                                <div class="charge-eta-track" style="overflow:visible;">
                                     <div class="charge-eta-base" id="chargeEtaBase"></div>
                                     <div class="charge-eta-fill" id="chargeEtaFill"></div>
+                                    <div class="charge-eta-marker" id="chargeEtaMarker" style="left:100%;"></div>
+                                    <input type="range" class="charge-eta-slider" id="chargeTargetSlider" min="1" max="100" step="1" value="100" oninput="onChargeTargetSlide(this.value)" onchange="onChargeTargetSlide(this.value)">
                                 </div>
                                 <div class="charge-eta-foot">
                                     <span id="chargeEtaStart">Từ --%</span>
                                     <span id="chargeEtaPwr">-- W</span>
-                                    <span>Đầy 100%</span>
+                                    <span id="chargeEtaTargetLbl" style="color:var(--accent);cursor:pointer;" onclick="resetChargeTarget()">Mục tiêu 100%</span>
                                 </div>
                             </div>
 
@@ -915,7 +938,7 @@
                         </div>
                     </div>
                     <div class="card-title" style="margin-top:10px;">
-                        <span>NHẬT KÝ BẤT THƯỜNG • v18</span>
+                        <span>NHẬT KÝ BẤT THƯỜNG • v19</span>
                         <span class="card-tag" style="cursor:pointer;" onclick="clearAlertLog()">Xóa nhật ký</span>
                     </div>
                     <pre class="raw-pre" id="alertLogPre" style="max-height:175px;">Hệ thống ổn định — chưa ghi nhận cảnh báo nào.</pre>
@@ -1042,6 +1065,12 @@
     var sessionStartTimestamp = 0;
     var emaChargePowerW = 0;
     var lockedEtaSeconds = null;
+    var chargeTargetSoc = 100;
+    var lastChgSoc = 0;
+    var lastChgWh = 0;
+    var lastChgCapWh = 2000;
+    var lastChgStage = 'CC';
+    var lastChgAbsW = 0;
 
     var peakAbsPwr = 0;
     var minSessVolt = null;
@@ -1133,6 +1162,78 @@
       else if (lastRssi >= -82) q = 'TB';
       document.getElementById('rssiQualityTag').innerText = q;
       updateTopPktChip();
+    };
+
+    function computeEtaToTarget(targetPct, curSoc, curWh, capWh, avgW) {
+      if (curSoc >= targetPct - 0.1) return 0;
+      if (!avgW || avgW <= 30) return null;
+      var targetWh = capWh * (targetPct / 100);
+      var missingWh = Math.max(0, targetWh - curWh);
+      if (missingWh <= 5) return 0;
+      // Hệ số CC/CV theo tỷ lệ phần trăm pin dưới/trên 90%
+      var ccPart = 0, cvPart = 0;
+      if (curSoc < 90) {
+        ccPart = Math.min(targetPct, 90) - curSoc;
+        if (targetPct > 90) cvPart = targetPct - 90;
+      } else {
+        cvPart = targetPct - curSoc;
+      }
+      var span = Math.max(0.1, ccPart + cvPart);
+      var cvFactor = ((ccPart * 1.12) + (cvPart * 1.28)) / span;
+      return Math.round((missingWh / avgW) * 3600 * cvFactor);
+    }
+
+    function updateChargeEtaUI(forceRecalc) {
+      var lblEl = document.getElementById('chargeEtaLbl');
+      var targetLbl = document.getElementById('chargeEtaTargetLbl');
+      var marker = document.getElementById('chargeEtaMarker');
+      var slider = document.getElementById('chargeTargetSlider');
+      if (slider && parseInt(slider.value, 10) !== chargeTargetSoc) slider.value = chargeTargetSoc;
+      if (marker) marker.style.left = Math.max(0, Math.min(100, chargeTargetSoc)) + '%';
+      if (targetLbl) targetLbl.innerText = chargeTargetSoc >= 100 ? 'Đầy 100%' : ('Mục tiêu ' + chargeTargetSoc + '%');
+      var titleTxt = (chargeTargetSoc >= 100 ? 'DỰ ĐOÁN SẠC ĐẦY' : ('DỰ ĐOÁN ĐẾN ' + chargeTargetSoc + '%')) + ' • ' + lastChgStage;
+      if (lblEl) lblEl.innerText = titleTxt;
+      document.getElementById('rightBadgeLabel').innerText = chargeTargetSoc >= 100 ? 'THỜI GIAN ĐẦY' : ('ĐẾN ' + chargeTargetSoc + '%');
+
+      var avgW = emaChargePowerW > 30 ? emaChargePowerW : lastChgAbsW;
+      var calcEtaSec = computeEtaToTarget(chargeTargetSoc, lastChgSoc, lastChgWh, lastChgCapWh, avgW);
+      var displayTxt = 'Đang đo...';
+      if (calcEtaSec === 0) {
+        lockedEtaSeconds = 0;
+        displayTxt = chargeTargetSoc >= 100 ? 'Sắp đầy' : ('Đã đạt ' + chargeTargetSoc + '%');
+      } else if (calcEtaSec !== null) {
+        if (forceRecalc || lockedEtaSeconds === null || Math.abs(calcEtaSec - lockedEtaSeconds) > 120) {
+          lockedEtaSeconds = calcEtaSec;
+        } else {
+          lockedEtaSeconds = Math.round((lockedEtaSeconds * 0.8) + (calcEtaSec * 0.2));
+        }
+        displayTxt = formatEtaClock(lockedEtaSeconds);
+      }
+      document.getElementById('rightBadgeVal').innerText = displayTxt;
+      setText('chargeEtaTxt', displayTxt);
+    }
+
+    function onChargeTargetSlide(val) {
+      chargeTargetSoc = Math.max(1, Math.min(100, parseInt(val, 10) || 100));
+      if (isChargingSession) {
+        updateChargeEtaUI(true);
+      } else {
+        var targetLbl = document.getElementById('chargeEtaTargetLbl');
+        if (targetLbl) targetLbl.innerText = chargeTargetSoc >= 100 ? 'Đầy 100%' : ('Mục tiêu ' + chargeTargetSoc + '%');
+        var marker = document.getElementById('chargeEtaMarker');
+        if (marker) marker.style.left = chargeTargetSoc + '%';
+      }
+    }
+
+    function resetChargeTarget() {
+      onChargeTargetSlide(100);
+    }
+
+    window.onAppResumed = function() {
+      if (isChargingSession) {
+        updateChargeEtaUI(true);
+      }
+      addAlertLog('app_resume', 'Đã quay lại app — làm mới kết nối');
     };
 
     function formatEtaClock(sec) {
@@ -1424,42 +1525,30 @@
         }
         var sohPct = isValidNum(soh) ? Number(soh) : 100;
         var capWh = 2000 * (sohPct / 100);
-        var missingWh = Math.max(0, capWh - wh);
-        var cvFactor = (soc >= 90) ? 1.25 : 1.12;
-        if (soc >= 99.5 || missingWh <= 10) {
-          lockedEtaSeconds = 0;
-          document.getElementById('rightBadgeVal').innerText = 'Sắp đầy';
-        } else if (emaChargePowerW > 30) {
-          var calcEtaSec = Math.round((missingWh / emaChargePowerW) * 3600 * cvFactor);
-          if (lockedEtaSeconds === null || Math.abs(calcEtaSec - lockedEtaSeconds) > 120) {
-            lockedEtaSeconds = calcEtaSec;
-          } else {
-            lockedEtaSeconds = Math.round((lockedEtaSeconds * 0.8) + (calcEtaSec * 0.2));
-          }
-          document.getElementById('rightBadgeVal').innerText = formatEtaClock(lockedEtaSeconds);
-        } else {
-          document.getElementById('rightBadgeVal').innerText = 'Đang đo...';
-        }
+        var chgStage = (soc >= 92 && Math.abs(curr) < 3.5) ? 'CV' : 'CC';
+        lastChgSoc = soc;
+        lastChgWh = wh;
+        lastChgCapWh = capWh;
+        lastChgStage = chgStage;
+        lastChgAbsW = absChgW;
+
         var chargedWh = Math.max(0, wh - sessionStartWh);
         document.getElementById('mainBigVal').innerText = soc.toFixed(1);
         document.getElementById('mainBigUnit').innerText = '%';
         document.getElementById('heroSubText').innerText = 'Nạp phiên: +' + chargedWh.toFixed(0) + ' Wh';
-        document.getElementById('rightBadgeLabel').innerText = 'THỜI GIAN ĐẦY';
         document.getElementById('card2Title').innerText = 'ĐÃ NẠP';
         document.getElementById('card2Val').innerText = '+' + chargedWh.toFixed(0) + ' Wh';
         document.getElementById('card2Sub').innerText = 'Từ ' + sessionStartSoc.toFixed(0) + '% • ' + wh + ' Wh';
-        var chgStage = (soc >= 92 && Math.abs(curr) < 3.5) ? 'CV' : 'CC';
         document.getElementById('stageShortTag').innerText = chgStage;
         var etaBox = document.getElementById('chargeEtaBox');
         if (etaBox) etaBox.classList.add('active');
-        setText('chargeEtaLbl', 'DỰ ĐOÁN SẠC ĐẦY • ' + chgStage);
-        setText('chargeEtaTxt', document.getElementById('rightBadgeVal').innerText);
         setText('chargeEtaStart', 'Từ ' + sessionStartSoc.toFixed(0) + '%');
         setText('chargeEtaPwr', (emaChargePowerW > 0 ? Math.round(emaChargePowerW) : Math.round(absChgW)) + ' W');
         var etaBaseEl = document.getElementById('chargeEtaBase');
         var etaFillEl = document.getElementById('chargeEtaFill');
         if (etaBaseEl) etaBaseEl.style.width = Math.max(0, Math.min(100, sessionStartSoc)) + '%';
         if (etaFillEl) etaFillEl.style.width = Math.max(0, Math.min(100, soc)) + '%';
+        updateChargeEtaUI(false);
       } else {
         var etaBoxOff = document.getElementById('chargeEtaBox');
         if (etaBoxOff) etaBoxOff.classList.remove('active');
