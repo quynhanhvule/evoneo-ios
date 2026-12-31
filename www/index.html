@@ -669,6 +669,7 @@
                                     <span id="chargeEtaPwr">-- W</span>
                                     <span id="chargeEtaTargetLbl" style="color:var(--accent);cursor:pointer;" onclick="resetChargeTarget()">Mục tiêu 100%</span>
                                 </div>
+                                <div id="chargeEtaLearnLbl" style="font-size:8.5px;color:var(--text-sub);margin-top:3px;text-align:center;">Mô hình mặc định (1.12 / 1.28) • Tự học khi đồng bộ thẻ SD</div>
                             </div>
 
                             <div class="quick-strip">
@@ -890,8 +891,42 @@
                 <span class="card-tag" id="sdTripCount">0 file</span>
             </div>
             <div id="sdTripFileList" style="display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;gap:6px;margin-bottom:8px;"></div>
-            <div class="card-sub" id="sdTripDetailInfo" style="margin-bottom:6px;">Chạm vào một file để đọc nội dung từ thẻ nhớ.</div>
-            <pre class="raw-pre" id="sdTripRowsPre" style="max-height:220px;white-space:pre-wrap;word-break:break-all;">Chưa mở file nào.</pre>
+            <div class="card-sub" id="sdTripDetailInfo" style="margin-bottom:6px;">Chạm vào một file để đọc và vẽ biểu đồ từ thẻ nhớ.</div>
+            <div id="sdTripChartsWrap" style="display:none;margin-bottom:8px;">
+                <div style="display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:0 -3px 6px;">
+                    <div style="width:25%;padding:0 3px;box-sizing:border-box;"><div class="hc-box"><div class="hc-box-lbl">Thời lượng</div><div class="hc-box-val" id="tripKpiDur">--</div></div></div>
+                    <div style="width:25%;padding:0 3px;box-sizing:border-box;"><div class="hc-box"><div class="hc-box-lbl">Tốc độ max</div><div class="hc-box-val" id="tripKpiSpd">--</div></div></div>
+                    <div style="width:25%;padding:0 3px;box-sizing:border-box;"><div class="hc-box"><div class="hc-box-lbl">Pin / Nhiệt max</div><div class="hc-box-val" id="tripKpiSoc">--</div></div></div>
+                    <div style="width:25%;padding:0 3px;box-sizing:border-box;"><div class="hc-box"><div class="hc-box-lbl">Lệch cell max</div><div class="hc-box-val" id="tripKpiDelta">--</div></div></div>
+                </div>
+                <div style="display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin:0 -3px;">
+                    <div style="width:33.33%;padding:0 3px;box-sizing:border-box;">
+                        <div class="spark-card">
+                            <div class="spark-head"><span class="spark-title">TỐC ĐỘ (km/h)</span><span class="spark-stat" id="tripSpdMax">--</span></div>
+                            <svg class="spark-svg" viewBox="0 0 200 64" preserveAspectRatio="none"><polyline id="tripSpdPoly" fill="none" stroke="#00B0FF" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="0,62 200,62"/></svg>
+                            <div class="spark-stat" style="text-align:right;font-size:9px;" id="tripSpdAvg">TB: --</div>
+                        </div>
+                    </div>
+                    <div style="width:33.33%;padding:0 3px;box-sizing:border-box;">
+                        <div class="spark-card">
+                            <div class="spark-head"><span class="spark-title">CÔNG SUẤT (W)</span><span class="spark-stat" id="tripPwrMax">--</span></div>
+                            <svg class="spark-svg" viewBox="0 0 200 64" preserveAspectRatio="none"><polyline id="tripPwrPoly" fill="none" stroke="#00E676" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="0,62 200,62"/></svg>
+                            <div class="spark-stat" style="text-align:right;font-size:9px;" id="tripPwrMin">Min: --</div>
+                        </div>
+                    </div>
+                    <div style="width:33.33%;padding:0 3px;box-sizing:border-box;">
+                        <div class="spark-card">
+                            <div class="spark-head"><span class="spark-title">ĐIỆN ÁP (V)</span><span class="spark-stat" id="tripVoltMax">--</span></div>
+                            <svg class="spark-svg" viewBox="0 0 200 64" preserveAspectRatio="none"><polyline id="tripVoltPoly" fill="none" stroke="#FFAB00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="0,62 200,62"/></svg>
+                            <div class="spark-stat" style="text-align:right;font-size:9px;" id="tripVoltMin">Min: --</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-bottom:4px;">
+                <button class="ctrl-btn" style="padding:5px 10px;font-size:10px;" onclick="toggleTripRawCsv()">Ẩn/Hiện dữ liệu CSV thô</button>
+            </div>
+            <pre class="raw-pre" id="sdTripRowsPre" style="display:none;max-height:180px;white-space:pre-wrap;word-break:break-all;">Chưa mở file nào.</pre>
         </div>
     </div>
 
@@ -907,6 +942,7 @@
                 <div class="btn-col half"><button class="ctrl-btn red" style="padding:10px;" onclick="clearHistory()">Làm mới danh sách từ thẻ SD</button></div>
             </div>
         </div>
+        <div class="card-sub" id="historyLearnBadge" style="margin:6px 4px 8px;color:var(--accent);font-weight:600;">Tự học ETA: Chưa có phiên đủ dài (≥25 Wh &amp; ≥3 phút) — bấm Đồng bộ từ thẻ SD để học.</div>
         <div class="history-grid" id="historyList"></div>
     </div>
 
@@ -950,7 +986,7 @@
                         </div>
                     </div>
                     <div class="card-title" style="margin-top:10px;">
-                        <span>NHẬT KÝ BẤT THƯỜNG • v21</span>
+                        <span>NHẬT KÝ BẤT THƯỜNG • v23</span>
                         <span class="card-tag" style="cursor:pointer;" onclick="clearAlertLog()">Xóa nhật ký</span>
                     </div>
                     <pre class="raw-pre" id="alertLogPre" style="max-height:175px;">Hệ thống ổn định — chưa ghi nhận cảnh báo nào.</pre>
@@ -1176,12 +1212,103 @@
       updateTopPktChip();
     };
 
+    var chargeLearnModel = {
+      '210W':  { count: 0, ccFactor: 1.12, cvFactor: 1.28, avgW: 0, maeMin: null },
+      '400W':  { count: 0, ccFactor: 1.12, cvFactor: 1.28, avgW: 0, maeMin: null },
+      '1000W': { count: 0, ccFactor: 1.12, cvFactor: 1.28, avgW: 0, maeMin: null }
+    };
+
+    function detectChargerClass(labelOrW) {
+      var s = String(labelOrW || '').toUpperCase();
+      if (s.indexOf('210') >= 0) return '210W';
+      if (s.indexOf('400') >= 0) return '400W';
+      if (s.indexOf('1000') >= 0 || s.indexOf('1K') >= 0) return '1000W';
+      var w = Number(labelOrW) || 0;
+      if (w > 0 && w < 290) return '210W';
+      if (w >= 290 && w < 650) return '400W';
+      if (w >= 650) return '1000W';
+      return '400W';
+    }
+
+    function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    function trainChargeEtaModelFromSD() {
+      var buckets = { '210W': [], '400W': [], '1000W': [] };
+      var i, item;
+      for (i = 0; i < sdChargeHistory.length; i++) {
+        item = sdChargeHistory[i];
+        var wh = parseFloat(item.addedWh || 0);
+        var durMin = parseFloat(item.durationMin || 0);
+        var peakW = parseFloat(item.peakPower || 0);
+        var avgW = parseFloat(item.avgPower || 0);
+        if (wh < 25 || durMin < 3) continue;
+        var cls = item.charger ? detectChargerClass(item.charger) : detectChargerClass(peakW || avgW);
+        if (buckets[cls]) buckets[cls].push(item);
+      }
+      var keys = ['210W', '400W', '1000W'];
+      var summaryParts = [];
+      for (var k = 0; k < keys.length; k++) {
+        var key = keys[k];
+        var list = buckets[key];
+        var model = { count: list.length, ccFactor: 1.12, cvFactor: 1.28, avgW: 0, maeMin: null };
+        if (list.length > 0) {
+          var wSum = 0, ccSum = 0, ccWt = 0, cvSum = 0, cvWt = 0;
+          for (i = 0; i < list.length; i++) {
+            item = list[i];
+            var wt = 1.0 / (1.0 + i * 0.25); // Ưu tiên phiên gần nhất (list đã sort mới nhất trước)
+            var aW = parseFloat(item.avgPower || 0);
+            var pW = parseFloat(item.peakPower || 0);
+            var refW = pW > aW * 0.8 ? pW : aW;
+            var whA = parseFloat(item.addedWh || 0);
+            var durS = parseFloat(item.durationMin || 1) * 60;
+            var idealS = (refW > 30) ? (whA / refW) * 3600 : durS;
+            var ratio = (idealS > 30) ? clampNum(durS / idealS, 1.00, 1.85) : 1.12;
+            wSum += aW * wt;
+            var eSoc = parseFloat(item.endSoc || 0);
+            if (eSoc > 90 || item.isFull) {
+              cvSum += ratio * wt; cvWt += wt;
+            } else {
+              ccSum += ratio * wt; ccWt += wt;
+            }
+          }
+          var totalWt = 0;
+          for (i = 0; i < list.length; i++) totalWt += 1.0 / (1.0 + i * 0.25);
+          model.avgW = Math.round(wSum / totalWt);
+          if (ccWt > 0) model.ccFactor = clampNum(ccSum / ccWt, 1.00, 1.60);
+          if (cvWt > 0) model.cvFactor = clampNum(cvSum / cvWt, 1.08, 1.85);
+          // Back-test sai số TB (phút) trên chính các phiên đã học
+          var errSum = 0;
+          for (i = 0; i < list.length; i++) {
+            item = list[i];
+            var pRef = parseFloat(item.peakPower || 0) || model.avgW || parseFloat(item.avgPower || 0);
+            var sS = parseFloat(item.startSoc || 0), eS = parseFloat(item.endSoc || 100);
+            var fEst = (eS > 90 || item.isFull) ? model.cvFactor : model.ccFactor;
+            var estMin = pRef > 30 ? ((parseFloat(item.addedWh || 0) / pRef) * 60 * fEst) : parseFloat(item.durationMin || 0);
+            errSum += Math.abs(estMin - parseFloat(item.durationMin || 0));
+          }
+          model.maeMin = errSum / list.length;
+          summaryParts.push(key + ': ' + list.length + ' phiên (CC ' + model.ccFactor.toFixed(2) + ' / CV ' + model.cvFactor.toFixed(2) + ', ±' + Math.round(model.maeMin) + 'p)');
+        }
+        chargeLearnModel[key] = model;
+      }
+      var badge = document.getElementById('historyLearnBadge');
+      if (badge) {
+        badge.innerText = summaryParts.length
+          ? ('Tự học ETA (từ thẻ SD): ' + summaryParts.join(' • '))
+          : 'Tự học ETA: Chưa có phiên đủ dài (≥25 Wh & ≥3 phút) — đang dùng hệ số mặc định.';
+      }
+    }
+
     function computeEtaToTarget(targetPct, curSoc, curWh, capWh, avgW) {
       if (curSoc >= targetPct - 0.1) return 0;
       if (!avgW || avgW <= 30) return null;
       var targetWh = capWh * (targetPct / 100);
       var missingWh = Math.max(0, targetWh - curWh);
       if (missingWh <= 5) return 0;
+      var cls = detectChargerClass(avgW);
+      var m = chargeLearnModel[cls] || { count: 0, ccFactor: 1.12, cvFactor: 1.28 };
+      var ccF = m.ccFactor || 1.12;
+      var cvF = m.cvFactor || 1.28;
       // Hệ số CC/CV theo tỷ lệ phần trăm pin dưới/trên 90%
       var ccPart = 0, cvPart = 0;
       if (curSoc < 90) {
@@ -1191,7 +1318,7 @@
         cvPart = targetPct - curSoc;
       }
       var span = Math.max(0.1, ccPart + cvPart);
-      var cvFactor = ((ccPart * 1.12) + (cvPart * 1.28)) / span;
+      var cvFactor = ((ccPart * ccF) + (cvPart * cvF)) / span;
       return Math.round((missingWh / avgW) * 3600 * cvFactor);
     }
 
@@ -1223,6 +1350,16 @@
       }
       document.getElementById('rightBadgeVal').innerText = displayTxt;
       setText('chargeEtaTxt', displayTxt);
+      var clsNow = detectChargerClass(avgW);
+      var lm = chargeLearnModel[clsNow];
+      var learnEl = document.getElementById('chargeEtaLearnLbl');
+      if (learnEl) {
+        if (lm && lm.count > 0) {
+          learnEl.innerText = 'Tự học ' + clsNow + ' (' + lm.count + ' phiên • CC ' + lm.ccFactor.toFixed(2) + ' / CV ' + lm.cvFactor.toFixed(2) + (lm.maeMin !== null ? (' • ±' + Math.round(lm.maeMin) + 'p') : '') + ')';
+        } else {
+          learnEl.innerText = 'Mặc định ' + clsNow + ' (1.12 / 1.28) • Chờ học từ thẻ SD';
+        }
+      }
     }
 
     function onChargeTargetSlide(val) {
@@ -1768,6 +1905,7 @@
     }
 
     function finishChgSync() {
+      trainChargeEtaModelFromSD();
       renderHistory();
       showToast('Đã đồng bộ ' + sdChargeHistory.length + ' phiên sạc từ thẻ SD');
       addAlertLog('sd_sync_ok', 'Đã đồng bộ thẻ SD: ' + sdChargeHistory.length + ' phiên sạc');
@@ -1820,6 +1958,7 @@
         return tb.localeCompare(ta);
       });
       sdChargeHistory = merged.slice(0, 100);
+      trainChargeEtaModelFromSD();
       if (!silent && addedCount > 0) {
         showToast('Đã đọc ' + sdChargeHistory.length + ' phiên sạc từ thẻ SD');
       }
@@ -1864,6 +2003,7 @@
     var sdTripFiles = [];
     var sdTripRows = [];
     var activeTripFileName = '';
+    var sdTripEofTimer = null;
 
     function startTripLog() {
       sendCmd('SAVE:START:CHAY_XE');
@@ -1875,6 +2015,12 @@
       sendCmd('SAVE:END');
       setText('tripRecTag', 'Đã dừng');
       showToast('Đã gửi SAVE:END');
+    }
+
+    function toggleTripRawCsv() {
+      var pre = document.getElementById('sdTripRowsPre');
+      if (!pre) return;
+      pre.style.display = (pre.style.display === 'none') ? 'block' : 'none';
     }
 
     function requestSdTripList() {
@@ -1891,46 +2037,147 @@
       setText('sdTripCount', sdTripFiles.length + ' file');
       var listEl = document.getElementById('sdTripFileList');
       if (!listEl) return;
+      listEl.innerHTML = '';
       if (sdTripFiles.length === 0) {
         listEl.innerHTML = '<span style="color:var(--text-sub);font-size:11px;">Chưa có file log hành trình nào trong /trips.</span>';
         setText('sdTripDetailInfo', 'Không có file nào.');
         return;
       }
-      var html = '';
       for (var i = sdTripFiles.length - 1; i >= 0; i--) {
-        var f = sdTripFiles[i];
-        var name = String(f.name || '');
-        var kb = f.size ? (Number(f.size) / 1024).toFixed(1) + ' KB' : '';
-        var safeName = name.replace(/'/g, "\'");
-        html += '<button class="ctrl-btn blue" style="padding:7px 10px;font-size:11px;margin:2px;" onclick="openSdTripFile(\'' + safeName + '\')">' + name + (kb ? ' (' + kb + ')' : '') + '</button>';
+        (function(f) {
+          var name = String(f.name || '');
+          var kb = f.size ? (Number(f.size) / 1024).toFixed(1) + ' KB' : '';
+          var btn = document.createElement('button');
+          btn.className = 'ctrl-btn blue';
+          btn.style.cssText = 'padding:7px 10px;font-size:11px;margin:2px;';
+          btn.textContent = name + (kb ? (' (' + kb + ')') : '');
+          btn.onclick = function() { openSdTripFile(name); };
+          listEl.appendChild(btn);
+        })(sdTripFiles[i]);
       }
-      listEl.innerHTML = html;
-      setText('sdTripDetailInfo', 'Tìm thấy ' + sdTripFiles.length + ' file. Chạm để đọc nội dung.');
+      setText('sdTripDetailInfo', 'Tìm thấy ' + sdTripFiles.length + ' file. Chạm để đọc & vẽ biểu đồ.');
     }
 
     function openSdTripFile(fileName) {
+      if (sdTripEofTimer) { clearTimeout(sdTripEofTimer); sdTripEofTimer = null; }
       activeTripFileName = fileName;
       sdTripRows = [];
+      var chartsWrap = document.getElementById('sdTripChartsWrap');
+      if (chartsWrap) chartsWrap.style.display = 'none';
       setText('sdTripDetailInfo', 'Đang đọc ' + fileName + '...');
       setText('sdTripRowsPre', 'Đang tải dữ liệu từ thẻ SD...');
       sendCmd('SD:GET:' + fileName);
+      // Nếu BLE rớt gói sd_eof cuối, tự động tổng hợp & vẽ biểu đồ sau 4 giây không có dòng mới
+      sdTripEofTimer = setTimeout(function() {
+        if (sdTripRows.length > 0) finishSdTripRead();
+        else setText('sdTripDetailInfo', 'Chưa nhận được dòng dữ liệu nào từ ' + fileName + ' (thử bấm lại).');
+      }, 6000);
     }
 
     function appendSdTripRow(row) {
       if (!row) return;
-      if (sdTripRows.length < 250) {
+      if (sdTripEofTimer) { clearTimeout(sdTripEofTimer); }
+      sdTripEofTimer = setTimeout(function() {
+        if (sdTripRows.length > 0) finishSdTripRead();
+      }, 2500);
+      if (sdTripRows.length < 400) {
         sdTripRows.push(row);
       }
-      if (sdTripRows.length === 1 || sdTripRows.length % 10 === 0) {
-        setText('sdTripDetailInfo', 'Đang đọc ' + activeTripFileName + ' (' + sdTripRows.length + ' dòng)...');
+      setText('sdTripDetailInfo', 'Đang tải ' + activeTripFileName + ' (' + sdTripRows.length + ' dòng)...');
+    }
+
+    function renderTripSpark(polyId, arr, minSpan) {
+      var poly = document.getElementById(polyId);
+      if (!poly || !arr || arr.length === 0) return;
+      var mn = arr[0], mx = arr[0], i;
+      for (i = 1; i < arr.length; i++) {
+        if (arr[i] < mn) mn = arr[i];
+        if (arr[i] > mx) mx = arr[i];
       }
+      var span = mx - mn;
+      if (minSpan && span < minSpan) {
+        var mid = (mx + mn) / 2;
+        mn = mid - minSpan / 2;
+        mx = mid + minSpan / 2;
+        span = minSpan;
+      }
+      if (span <= 0) span = 1;
+      var pts = [];
+      var w = 200, h = 58, padTop = 3;
+      var n = arr.length;
+      for (i = 0; i < n; i++) {
+        var x = n > 1 ? ((i / (n - 1)) * w) : w / 2;
+        var y = padTop + (1 - (arr[i] - mn) / span) * h;
+        pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      }
+      poly.setAttribute('points', pts.join(' '));
     }
 
     function finishSdTripRead() {
+      if (sdTripEofTimer) { clearTimeout(sdTripEofTimer); sdTripEofTimer = null; }
       var title = activeTripFileName || 'file';
-      setText('sdTripDetailInfo', 'Đã đọc xong ' + title + ' (' + sdTripRows.length + ' dòng hiển thị).');
       setText('sdTripRowsPre', sdTripRows.length ? sdTripRows.join('\n') : 'File trống hoặc không đọc được.');
-      showToast('Đã tải ' + title + ' (' + sdTripRows.length + ' dòng)');
+
+      // Format CSV từ esp32s3.ino: time_s,speed,soc,volt,curr,power,tempBat,deltaMv,lat,lon
+      var spds = [], pwrs = [], volts = [], socs = [], temps = [], deltas = [], times = [];
+      for (var i = 0; i < sdTripRows.length; i++) {
+        var p = String(sdTripRows[i]).split(',');
+        if (p.length < 6) continue;
+        var t = parseFloat(p[0]);
+        var sp = parseFloat(p[1]);
+        var sc = parseFloat(p[2]);
+        var vt = parseFloat(p[3]);
+        var pw = parseFloat(p[5]);
+        if (isNaN(sp) || isNaN(vt)) continue;
+        if (!isNaN(t)) times.push(t);
+        spds.push(sp);
+        if (!isNaN(sc)) socs.push(sc);
+        volts.push(vt);
+        // Đảo dấu công suất khớp quy ước iPad: (-) XẢ, (+) SẠC / REGEN
+        pwrs.push(isNaN(pw) ? 0 : -pw);
+        if (p.length > 6 && !isNaN(parseFloat(p[6]))) temps.push(parseFloat(p[6]));
+        if (p.length > 7 && !isNaN(parseFloat(p[7]))) deltas.push(parseFloat(p[7]));
+      }
+
+      if (spds.length === 0) {
+        setText('sdTripDetailInfo', 'Đã tải ' + title + ' (' + sdTripRows.length + ' dòng, không đủ cột số để vẽ biểu đồ).');
+        return;
+      }
+
+      var maxSpd = Math.max.apply(null, spds);
+      var sumSpd = 0;
+      for (var j = 0; j < spds.length; j++) sumSpd += spds[j];
+      var avgSpd = sumSpd / spds.length;
+      var maxPwr = Math.max.apply(null, pwrs);
+      var minPwr = Math.min.apply(null, pwrs);
+      var maxV = Math.max.apply(null, volts);
+      var minV = Math.min.apply(null, volts);
+      var maxT = temps.length ? Math.max.apply(null, temps) : null;
+      var maxD = deltas.length ? Math.max.apply(null, deltas) : null;
+      var durSec = times.length >= 2 ? Math.max(0, times[times.length - 1] - times[0]) : sdTripRows.length;
+      var durStr = durSec >= 60 ? (Math.floor(durSec / 60) + 'p ' + Math.round(durSec % 60) + 's') : (Math.round(durSec) + 's');
+      var socStr = socs.length ? (socs[0].toFixed(0) + '%→' + socs[socs.length - 1].toFixed(0) + '%') : '--';
+
+      setText('tripKpiDur', durStr);
+      setText('tripKpiSpd', maxSpd.toFixed(1) + ' km/h');
+      setText('tripKpiSoc', socStr + (maxT !== null ? (' • ' + maxT.toFixed(0) + '°C') : ''));
+      setText('tripKpiDelta', maxD !== null ? (maxD.toFixed(0) + ' mV') : '--');
+
+      setText('tripSpdMax', 'Max ' + maxSpd.toFixed(1));
+      setText('tripSpdAvg', 'TB: ' + avgSpd.toFixed(1) + ' km/h');
+      setText('tripPwrMax', 'Max ' + (maxPwr > 0 ? '+' : '') + Math.round(maxPwr) + ' W');
+      setText('tripPwrMin', 'Xả đỉnh: ' + Math.round(minPwr) + ' W');
+      setText('tripVoltMax', 'Max ' + maxV.toFixed(2) + ' V');
+      setText('tripVoltMin', 'Min: ' + minV.toFixed(2) + ' V');
+
+      renderTripSpark('tripSpdPoly', spds, 5);
+      renderTripSpark('tripPwrPoly', pwrs, 80);
+      renderTripSpark('tripVoltPoly', volts, 0.5);
+
+      var chartsWrap = document.getElementById('sdTripChartsWrap');
+      if (chartsWrap) chartsWrap.style.display = 'block';
+      setText('sdTripDetailInfo', 'Đã vẽ biểu đồ ' + title + ' (' + spds.length + ' điểm dữ liệu).');
+      showToast('Đã vẽ biểu đồ ' + title);
     }
 
     function clearHistory() {
