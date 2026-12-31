@@ -7,7 +7,7 @@ static NSString *const kServiceUUID = @"6E400001-B5A3-F393-E0A9-E50E24DCCA9E";
 static NSString *const kRxCharUUID  = @"6E400002-B5A3-F393-E0A9-E50E24DCCA9E";
 static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
-@interface ViewController : UIViewController <WKScriptMessageHandler, WKNavigationDelegate, CBCentralManagerDelegate, CBPeripheralDelegate>
+@interface ViewController : UIViewController <WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, CBCentralManagerDelegate, CBPeripheralDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) CBCentralManager *centralManager;
 @property (nonatomic, strong) CBPeripheral *peripheral;
@@ -73,6 +73,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 
     self.webView = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     self.webView.navigationDelegate = self;
+    self.webView.UIDelegate = self;
     self.webView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.webView.opaque = NO;
     self.webView.backgroundColor = [UIColor clearColor];
@@ -179,6 +180,27 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
     NSString *errHtml = [NSString stringWithFormat:@"<html><body style='background:#111;color:#ff8080;font-family:sans-serif;padding:40px;'><h2>Lỗi tải giao diện</h2><p>%@</p></body></html>", error.localizedDescription ?: @"Unknown"];
     [self.webView loadHTMLString:errHtml baseURL:nil];
+}
+
+#pragma mark - WKUIDelegate (bật hộp thoại confirm/alert cho Ngủ sâu & Reset S3)
+
+- (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))completionHandler {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Evo Neo" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+        completionHandler();
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL result))completionHandler {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Xác nhận" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:^(UIAlertAction * _Nonnull action) {
+        completionHandler(NO);
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Đồng ý" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _Nonnull action) {
+        completionHandler(YES);
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (NSString *)escapeForJS:(NSString *)str {
