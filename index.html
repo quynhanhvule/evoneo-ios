@@ -915,7 +915,7 @@
                         </div>
                     </div>
                     <div class="card-title" style="margin-top:10px;">
-                        <span>NHẬT KÝ BẤT THƯỜNG (LỆCH CELL / QUÁ NHIỆT / BLE)</span>
+                        <span>NHẬT KÝ BẤT THƯỜNG • v16 (CHG DEBUG)</span>
                         <span class="card-tag" style="cursor:pointer;" onclick="clearAlertLog()">Xóa nhật ký</span>
                     </div>
                     <pre class="raw-pre" id="alertLogPre" style="max-height:175px;">Hệ thống ổn định — chưa ghi nhận cảnh báo nào.</pre>
@@ -1018,6 +1018,9 @@
     }
 
     function sendCmd(cmd) {
+      if (typeof cmd === 'string' && cmd.indexOf('CHG:') === 0) {
+        addAlertLog('js_chg_' + Date.now(), 'JS_v16 GỬI LỆNH: ' + cmd);
+      }
       if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bleSend) {
         window.webkit.messageHandlers.bleSend.postMessage(cmd);
       } else {
@@ -1030,6 +1033,9 @@
 
     window.onCommandStatus = function(cmd, ok, note) {
       document.getElementById('lastCmdStatus').innerText = (ok ? '✓ ' : '✕ ') + cmd;
+      if (typeof cmd === 'string' && cmd.indexOf('CHG:') === 0) {
+        addAlertLog('st_chg_' + Date.now(), 'NATIVE_ST: ' + (ok ? 'OK ' : 'ERR ') + cmd + (note ? ' (' + note + ')' : ''));
+      }
       showToast((ok ? 'Đã gửi: ' : 'Lỗi: ') + cmd + (note ? (' (' + note + ')') : ''));
     };
 

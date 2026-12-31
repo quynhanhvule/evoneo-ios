@@ -173,7 +173,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     [self.peripheral writeValue:data forCharacteristic:self.rxCharacteristic type:writeType];
 
     if ([command hasPrefix:@"CHG:"]) {
-        NSString *dbg = [NSString stringWithFormat:@"CMD_SENT: %@", command];
+        NSString *dbg = [NSString stringWithFormat:@"NATIVE_v16 CMD_SENT: %@", command];
         NSString *ajs = [NSString stringWithFormat:@"window.addAlertLog && window.addAlertLog('chg_cmd_%ld', '%@');", (long)[[NSDate date] timeIntervalSince1970], [self escapeForJS:dbg]];
         [self evalJS:ajs];
     }
@@ -436,7 +436,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
         }
     }
     // Hỗ trợ vớt riêng mảng object "charge_history":[{...},...] từ lệnh CHG:SYNC (thẻ SD)
-    NSRange chKey = [clean rangeOfString:@"\"charge_history\"\s*:\s*\[" options:NSRegularExpressionSearch];
+    NSRange chKey = [clean rangeOfString:@"\"charge_history\"\\s*:\\s*\\[" options:NSRegularExpressionSearch];
     if (chKey.location != NSNotFound) {
         NSUInteger arrStart = chKey.location + chKey.length - 1;
         NSInteger depth = 0;
@@ -677,7 +677,7 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
                           [preview rangeOfString:@"ERR" options:NSCaseInsensitiveSearch].location != NSNotFound ||
                           [preview rangeOfString:@"|" options:0].location == NSNotFound);
     if (isInteresting) {
-        NSString *msg = [NSString stringWithFormat:@"RX_CHG: %@", preview.length > 150 ? [preview substringToIndex:150] : preview];
+        NSString *msg = [NSString stringWithFormat:@"NATIVE_v16 RX_CHG: %@", preview.length > 150 ? [preview substringToIndex:150] : preview];
         NSString *ajs = [NSString stringWithFormat:@"window.addAlertLog && window.addAlertLog('rx_%lu', '%@');", (unsigned long)self.rawNotifyCount, [self escapeForJS:msg]];
         [self evalJS:ajs];
     }
