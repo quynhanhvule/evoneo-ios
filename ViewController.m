@@ -79,9 +79,23 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
     [self.view addSubview:self.webView];
 
-    NSURL *wwwURL = [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:@"www"];
+    NSURL *resURL = [NSBundle mainBundle].resourceURL;
+    NSURL *wwwURL = [resURL URLByAppendingPathComponent:@"www"];
     NSURL *indexURL = [wwwURL URLByAppendingPathComponent:@"index.html"];
-    [self.webView loadFileURL:indexURL allowingReadAccessToURL:wwwURL];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if ([fm fileExistsAtPath:indexURL.path]) {
+        [self.webView loadFileURL:indexURL allowingReadAccessToURL:wwwURL];
+    } else {
+        NSURL *rootIndex = [resURL URLByAppendingPathComponent:@"index.html"];
+        if ([fm fileExistsAtPath:rootIndex.path]) {
+            [self.webView loadFileURL:rootIndex allowingReadAccessToURL:resURL];
+        } else {
+            NSArray *files = [fm contentsOfDirectoryAtPath:resURL.path error:nil];
+            NSString *listStr = files ? [files componentsJoinedByString:@", "] : @"(không đọc được)";
+            NSString *errHtml = [NSString stringWithFormat:@"<html><body style='background:#111;color:#fff;font-family:sans-serif;padding:40px;'><h2>Không tìm thấy www/index.html</h2><p>Đường dẫn kiểm tra:<br>%@</p><p>Các file trong app bundle:<br>%@</p></body></html>", indexURL.path, listStr];
+            [self.webView loadHTMLString:errHtml baseURL:nil];
+        }
+    }
 
     self.centralManager = [[CBCentralManager alloc] initWithDelegate:self queue:nil];
 }
@@ -99,6 +113,11 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     self.webLoaded = YES;
     [self setBleBadge:self.lastBleStatusText connected:self.lastBleConnected];
+}
+
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    NSString *errHtml = [NSString stringWithFormat:@"<html><body style='background:#111;color:#ff8080;font-family:sans-serif;padding:40px;'><h2>Lỗi tải giao diện</h2><p>%@</p></body></html>", error.localizedDescription ?: @"Unknown"];
+    [self.webView loadHTMLString:errHtml baseURL:nil];
 }
 
 - (NSString *)escapeForJS:(NSString *)str {
