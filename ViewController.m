@@ -18,6 +18,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 @property (nonatomic, assign) NSInteger expectedFrameTotal;
 @property (nonatomic, assign) NSTimeInterval lastFrameStartSec;
 @property (nonatomic, assign) NSTimeInterval lastDebugPushSec;
+@property (nonatomic, assign) NSTimeInterval lastPacketRecvSec;
+@property (nonatomic, assign) BOOL inBackground;
 @property (nonatomic, strong) NSTimer *rssiTimer;
 @property (nonatomic, strong) NSTimer *flushTimer;
 @property (nonatomic, assign) BOOL lightTheme;
@@ -47,6 +49,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     self.expectedFrameTotal = 0;
     self.lastFrameStartSec = 0;
     self.lastDebugPushSec = 0;
+    self.lastPacketRecvSec = 0;
+    self.inBackground = NO;
     self.rawNotifyCount = 0;
     self.assembledFrameCount = 0;
     self.partialFrameCount = 0;
@@ -79,6 +83,20 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     }
     [self.view addSubview:self.webView];
 
+    [self loadLocalWebApp];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleAppWillResignActive) name:UIApplicationWillResignActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(handleAppDidBecomeActive) name:UIApplicationDidBecomeActiveNotification object:nil];
+    self.centralManager = [[CBCentralManager alloc] initWithDelegate:self queue:nil];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self stopRssiTimer];
+    [self cancelFlushTimer];
+}
+
+- (void)loadLocalWebApp {
     NSURL *resURL = [NSBundle mainBundle].resourceURL;
     NSURL *wwwURL = [resURL URLByAppendingPathComponent:@"www"];
     NSURL *indexURL = [wwwURL URLByAppendingPathComponent:@"index.html"];
@@ -96,13 +114,56 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
             [self.webView loadHTMLString:errHtml baseURL:nil];
         }
     }
-
-    self.centralManager = [[CBCentralManager alloc] initWithDelegate:self queue:nil];
 }
 
-- (void)dealloc {
+- (void)handleAppWillResignActive {
+    self.inBackground = YES;
     [self stopRssiTimer];
     [self cancelFlushTimer];
+}
+
+- (void)handleAppDidBecomeActive {
+    self.inBackground = NO;
+    // Xóa bộ đệm dở dang sau khi app ở nền lâu để tránh kẹt parser
+    [self.rxDataBuffer setLength:0];
+    [self.frameDataParts removeAllObjects];
+    self.currentFrameSeq = -1;
+    self.expectedFrameTotal = 0;
+
+    // Nếu WebView bị iOS 12 thu hồi RAM (màn trắng/đơ), tự nạp lại giao diện
+    if (!self.webLoaded) {
+        [self loadLocalWebApp];
+    } else {
+        [self evalJS:@"window.onAppResumed && window.onAppResumed();"];
+    }
+
+    if (!self.centralManager) return;
+    if (self.centralManager.state != CBManagerStatePoweredOn) return;
+
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (self.peripheral && self.peripheral.state == CBPeripheralStateConnected) {
+        // Nếu quá 10 giây không nhận được gói BLE nào -> ngắt & nối lại để giải phóng kết nối treo
+        if (self.lastPacketRecvSec > 0 && (now - self.lastPacketRecvSec) > 10.0) {
+            [self setBleBadge:@"BLE: Đang nối lại..." connected:NO];
+            [self.centralManager cancelPeripheralConnection:self.peripheral];
+        } else {
+            [self setBleBadge:self.lastBleStatusText connected:YES];
+            [self startRssiTimer];
+            [self.peripheral readRSSI];
+            if (self.rxCharacteristic) {
+                [self sendBleCommand:@"PWR:ACTIVE"];
+            }
+        }
+    } else {
+        [self setBleBadge:@"BLE: Đang quét lại..." connected:NO];
+        [self startScan];
+    }
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    // iOS 12 thường tự tắt WKWebView khi thiếu RAM ở nền -> tự động reload thay vì treo đen/trắng
+    self.webLoaded = NO;
+    [self loadLocalWebApp];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -677,6 +738,8 @@ static NSString *const kTxCharUUID  = @"6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
     NSData *cleanChunk = [self stripNullBytes:characteristic.value];
     if (cleanChunk.length == 0) return;
 
+    self.lastPacketRecvSec = [[NSDate date] timeIntervalSince1970];
+    if (self.inBackground) return;
     self.rawNotifyCount++;
     NSString *preview = [self decodeData:cleanChunk] ?: @"<binary>";
     NSString *dbg = [NSString stringWithFormat:@"[#%lu | %luB | đủ=%lu | vớt=%lu] %@",
