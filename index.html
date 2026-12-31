@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>VinFast Evo Neo BLE Telemetry</title>
+    <style>
+        :root {
+          --bg: #050608;
+          --card: rgba(20, 24, 33, 0.94);
+          --card-soft: rgba(255, 255, 255, 0.045);
+          --card-border: rgba(255, 255, 255, 0.09);
+          --text-main: #F4F6FA;
+          --text-sub: #8E98AD;
+          --accent: #00E676;
+          --accent-glow: rgba(0, 230, 118, 0.24);
+          --btn-bg: rgba(255, 255, 255, 0.07);
+          --tab-bg: rgba(18, 22, 30, 0.96);
+          --raw-bg: rgba(0, 0, 0, 0.45);
+          --raw-text: #9EEAF9;
+          --radius-xl: 20px;
+          --radius-lg: 15px;
+          --radius-pill: 999px;
+        }
+
+        html.theme-pink, body.theme-pink {
+          --bg: #FFF5F9;
+          --card: #FFFFFF;
+          --card-soft: #FFF0F6;
+          --card-border: #F8D1E2;
+          --text-main: #3B2330;
+          --text-sub: #8A6176;
+          --accent: #EC4899;
+          --accent-glow: rgba(236, 72, 153, 0.20);
+          --btn-bg: #FFE4F0;
+          --tab-bg: #FFFFFF;
+          --raw-bg: #FFF0F6;
+          --raw-text: #9D174D;
+        }
+
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+          -webkit-tap-highlight-color: transparent;
+          -webkit-user-select: none;
+          user-select: none;
+        }
+
+        html, body {
+          background-color: var(--bg);
+          height: 100%;
+          min-height: 100%;
+          color: var(--text-main);
+          font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+          overflow-x: hidden;
+        }
+
+        body {
+          padding: 28px 14px 20px;
+        }
+
+        .app-shell {
+          max-width: 1200px;
+          margin: 0 auto;
+        }
+
+        /* HEADER WRAPPER (DỌC: 2 HÀNG | NGANG IPAD: 1 HÀNG GỌN) */
+        .header-wrap {
+          margin-bottom: 10px;
+        }
+
+        .top-bar {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-justify-content: space-between;
+          justify-content: space-between;
+          -webkit-align-items: center;
+          align-items: center;
+          -webkit-flex-wrap: wrap;
+          flex-wrap: wrap;
+          margin-bottom: 8px;
+        }
+
+        .left-status {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-align-items: center;
+          align-items: center;
+          margin-bottom: 4px;
+        }
+
+        .status-pill {
+          display: -webkit-inline-flex;
+          display: inline-flex;
+          -webkit-align-items: center;
+          align-items: center;
+          padding: 7px 12px;
+          border-radius: var(--radius-pill);
+          background: var(--card);
+          border: 1px solid var(--card-border);
+          font-size: 12px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          margin-right: 7px;
+          background: var(--accent);
+          box-shadow: 0 0 10px var(--accent);
+        }
+
+        .meta-chip {
+          display: none;
+          margin-left: 6px;
+          padding: 6px 9px;
+          border-radius: var(--radius-pill);
+          background: var(--card-soft);
+          border: 1px solid var(--card-border);
+          font-size: 11px;
+          color: var(--text-sub);
+          font-weight: 600;
+          white-space: nowrap;
+        }
+
+        .right-actions {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-align-items: center;
+          align-items: center;
+          margin-bottom: 4px;
+        }
+
+        .ble-badge {
+          padding: 6px 11px;
+          margin-right: 6px;
+          border-radius: var(--radius-pill);
+          background: rgba(255, 82, 82, 0.14);
+          border: 1px solid rgba(255, 82, 82, 0.35);
+          font-size: 11.5px;
+          font-weight: 700;
+          color: #E53935;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .ble-badge.connected {
+          color: #00C853;
+          background: rgba(0, 200, 83, 0.14);
+          border-color: rgba(0, 200, 83, 0.35);
+        }
+
+        .btn-top {
+          background: var(--btn-bg);
+          border: 1px solid var(--card-border);
+          color: var(--text-main);
+          padding: 6px 11px;
+          border-radius: var(--radius-pill);
+          font-size: 11.5px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        /* 4-TAB BAR */
+        .tab-bar {
+          display: -webkit-flex;
+          display: flex;
+          background: var(--tab-bg);
+          border: 1px solid var(--card-border);
+          border-radius: var(--radius-pill);
+          padding: 4px;
+        }
+        .tab-btn {
+          -webkit-flex: 1;
+          flex: 1;
+          background: transparent;
+          border: none;
+          color: var(--text-sub);
+          padding: 8px 8px;
+          border-radius: var(--radius-pill);
+          font-size: 12px;
+          font-weight: 700;
+          text-align: center;
+          white-space: nowrap;
+        }
+        .tab-btn.active {
+          background: var(--accent);
+          color: #050608;
+        }
+        body.theme-pink .tab-btn.active { color: #FFFFFF; }
+
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        /* TOAST */
+        .toast-bar {
+          display: none;
+          position: fixed;
+          left: 50%;
+          bottom: 20px;
+          -webkit-transform: translateX(-50%);
+          transform: translateX(-50%);
+          background: rgba(15, 19, 27, 0.94);
+          color: #FFFFFF;
+          padding: 9px 16px;
+          border-radius: 999px;
+          font-size: 12.5px;
+          font-weight: 600;
+          z-index: 120;
+          border: 1px solid rgba(255,255,255,0.16);
+        }
+        .toast-bar.show { display: block; }
+
+        /* COCKPIT WRAPPER */
+        .cockpit-top {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
+        }
+        .cockpit-hero { width: 100%; }
+        .cockpit-metrics { width: 100%; }
+
+        .cockpit-bottom {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
+        }
+        .bottom-cells { width: 100%; margin-bottom: 10px; }
+        .bottom-charts { width: 100%; }
+
+        /* HERO CARD */
+        .hero-card {
+          position: relative;
+          background: radial-gradient(circle at 26% 50%, var(--accent-glow) 0%, var(--card) 72%);
+          border: 1px solid var(--card-border);
+          border-radius: var(--radius-xl);
+          padding: 14px 16px;
+          margin-bottom: 10px;
+          overflow: hidden;
+        }
+        .hero-layout {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-flex-direction: column;
+          flex-direction: column;
+        }
+        .bike-wrap {
+          height: 124px;
+          display: -webkit-flex;
+          display: flex;
+          -webkit-align-items: center;
+          align-items: center;
+          -webkit-justify-content: center;
+          justify-content: center;
+          margin-bottom: 6px;
+        }
+        .bike-img { max-height: 120px; max-width: 92%; object-fit: contain; }
+        .hero-main-row {
+          display: -webkit-flex;
+          display: flex;
+          -webkit-justify-content: space-between;
+          justify-content: space-between;
+          -webkit-align-items: flex-end;
+          align-items: flex-end;
+        }
+        .big-metric { font-size: 46px; font-weight: 800; line-height: 1; letter-spacing: -1.5px; }
+        .big-unit { font-size: 16px; font-weight: 700; color: var(--text-sub); margin-left: 3px; }
+        .sub-badge { text-align: right; }
+        .sub-badge .label { font-size: 10px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.4px; }
+        .sub-badge .val { font-size: 20px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+
+        .progress-track {
+          width: 100%; height: 10px; background: var(--card-soft);
+          border-radius: var(--radius-pill); margin-top: 10px; overflow: hidden;
+          border: 1px solid var(--card-border);
+        }
+        .progress-fill {
+          height: 100%; width: 0%; border-radius: var(--radius-pill);
+          background: linear-gradient(90deg, #00B0FF, var(--accent));
+          -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
+        }
+        .charge-eta-box {
+          display: none;
+          margin-top: 7px;
+          padding: 6px 8px;
+          border-radius: 10px;
+          background: rgba(0, 230, 118, 0.08);
+          border: 1px solid rgba(0, 230, 118, 0.28);
+        }
+        .charge-eta-box.active { display: block; }
+        .charge-eta-head {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center;
+          font-size: 9.5px; font-weight: 700; margin-bottom: 4px;
+        }
+        .charge-eta-lbl { color: var(--accent); letter-spacing: 0.3px; }
+        .charge-eta-txt { color: var(--text-main); }
+        .charge-eta-track {
+          position: relative;
+          width: 100%; height: 7px;
+          background: var(--card-soft);
+          border-radius: var(--radius-pill);
+          overflow: hidden;
+          border: 1px solid var(--card-border);
+        }
+        .charge-eta-base {
+          position: absolute; left: 0; top: 0; height: 100%; width: 0%;
+          background: rgba(0, 176, 255, 0.45);
+        }
+        .charge-eta-fill {
+          position: relative; height: 100%; width: 0%;
+          border-radius: var(--radius-pill);
+          background: linear-gradient(90deg, #00B0FF, #00E676);
+          -webkit-transition: width 0.45s ease; transition: width 0.45s ease;
+        }
+        .charge-eta-foot {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 9px; color: var(--text-sub); margin-top: 3px; font-weight: 600;
+        }
+
+        .quick-strip {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 8px -3px 0;
+        }
+        .quick-item { width: 25%; padding: 0 3px; }
+        .quick-box {
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 10px; padding: 5px 5px; text-align: center;
+        }
+        .quick-lbl { font-size: 9px; color: var(--text-sub); text-transform: uppercase; font-weight: 700; }
+        .quick-val { font-size: 12.5px; font-weight: 800; margin-top: 1px; }
+
+        /* GRIDS & CARDS */
+        .metrics-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -4px;
+        }
+        .card-wrap { width: 50%; padding: 0 4px 8px; }
+        .card, .card-full {
+          background: var(--card); border: 1px solid var(--card-border);
+          border-radius: var(--radius-lg); padding: 11px 12px; height: 100%;
+        }
+        .card-full { margin-bottom: 10px; height: auto; }
+
+        .card-title {
+          font-size: 10px; color: var(--text-sub); font-weight: 700;
+          text-transform: uppercase; letter-spacing: 0.25px; margin-bottom: 4px;
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center;
+        }
+        .card-tag { font-size: 9.5px; font-weight: 700; color: var(--accent); }
+        .card-value { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.15; }
+        .card-sub { font-size: 10.5px; color: var(--text-sub); margin-top: 3px; line-height: 1.3; }
+
+        .kv-row {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 10.5px; margin-top: 4px; padding-top: 4px;
+          border-top: 1px solid var(--card-border);
+        }
+        .kv-k { color: var(--text-sub); }
+        .kv-v { font-weight: 700; color: var(--text-main); }
+
+        /* CHARTS */
+        .section-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -4px;
+        }
+        .section-col { width: 100%; padding: 0 4px 8px; }
+        .spark-wrap {
+          margin-top: 5px; background: var(--card-soft);
+          border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 8px 3px;
+        }
+        .spark-meta {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          font-size: 10px; color: var(--text-sub); margin-bottom: 2px;
+        }
+
+        /* 21-CELL GRID */
+        .cell-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 6px -2.5px 0;
+        }
+        .cell-item { width: 14.28%; padding: 0 2.5px 5px; }
+        .cell-box {
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 8px; padding: 5px 2px; text-align: center;
+        }
+        .cell-box.is-max { border-color: rgba(0, 200, 83, 0.7); background: rgba(0, 200, 83, 0.14); }
+        .cell-box.is-min { border-color: rgba(255, 82, 82, 0.7); background: rgba(255, 82, 82, 0.14); }
+        .cell-id { font-size: 8.5px; color: var(--text-sub); font-weight: 700; }
+        .cell-v { font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+        .cell-bar-track {
+          width: 100%; height: 3px; background: var(--card-border); border-radius: 4px; margin-top: 3px; overflow: hidden;
+        }
+        .cell-bar-fill { height: 100%; width: 0%; background: #00B0FF; }
+        .cell-box.is-max .cell-bar-fill { background: #00C853; }
+        .cell-box.is-min .cell-bar-fill { background: #FF5252; }
+        .cell-empty-note {
+          font-size: 11px; color: var(--text-sub); margin-top: 6px; padding: 10px;
+          background: var(--card-soft); border-radius: 10px; border: 1px dashed var(--card-border);
+        }
+
+        /* SPLIT 2-COL CHO TAB 1 / TAB 3 */
+        .split-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -5px;
+        }
+        .split-col { width: 100%; padding: 0 5px 10px; }
+
+        /* CONTROL BUTTONS */
+        .btn-row {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 8px -4px 0;
+        }
+        .btn-col { width: 33.333%; padding: 0 4px 6px; }
+        .btn-col.half { width: 50%; }
+        .btn-col.qtr { width: 25%; }
+        .ctrl-btn {
+          width: 100%; border: none; border-radius: 12px; padding: 12px 6px;
+          font-size: 12.5px; font-weight: 800; color: #FFFFFF; cursor: pointer; text-align: center;
+        }
+        .ctrl-btn.blue { background: #0EA5E9; }
+        .ctrl-btn.green { background: #10B981; }
+        .ctrl-btn.red { background: #F43F5E; }
+        .ctrl-btn.purple { background: #7C3AED; }
+        .ctrl-btn.amber { background: #F59E0B; color: #111827; }
+        .ctrl-btn.slate { background: #475569; }
+        .ctrl-btn.pink { background: #EC4899; }
+
+        .badge-state {
+          display: inline-block; padding: 3px 10px; border-radius: 999px;
+          font-size: 10.5px; font-weight: 800; background: var(--card-soft);
+          border: 1px solid var(--card-border);
+        }
+        .badge-state.on {
+          background: rgba(16, 185, 129, 0.18); color: #10B981;
+          border-color: rgba(16, 185, 129, 0.45);
+        }
+
+        /* CHARGE HISTORY */
+        .history-grid {
+          display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+          margin: 0 -5px;
+        }
+        .history-item-wrap { width: 100%; padding: 0 5px 10px; }
+        .history-card {
+          background: var(--card); border: 1px solid var(--card-border);
+          border-radius: 15px; padding: 12px; height: 100%;
+        }
+        .hc-top {
+          display: -webkit-flex; display: flex;
+          -webkit-justify-content: space-between; justify-content: space-between;
+          -webkit-align-items: center; align-items: center; margin-bottom: 8px;
+        }
+        .hc-badge {
+          background: rgba(0, 200, 83, 0.15); color: #00C853;
+          font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+        }
+        .hc-time { font-size: 11.5px; color: var(--text-sub); }
+        .hc-grid { display: -webkit-flex; display: flex; margin: 0 -3px; }
+        .hc-col { width: 33.33%; padding: 0 3px; }
+        .hc-box {
+          background: var(--card-soft); border: 1px solid var(--card-border);
+          border-radius: 10px; padding: 7px 6px;
+        }
+        .hc-box-lbl { font-size: 9px; color: var(--text-sub); margin-bottom: 2px; text-transform: uppercase; }
+        .hc-box-val { font-size: 12.5px; font-weight: 800; }
+        .hc-box-sub { font-size: 10px; color: var(--text-sub); margin-top: 1px; }
+
+        /* RAW / CAN */
+        .raw-pre {
+          font-family: Menlo, Consolas, monospace; font-size: 11px; line-height: 1.4;
+          color: var(--raw-text); background: var(--raw-bg);
+          border: 1px solid var(--card-border); border-radius: 11px;
+          padding: 10px; margin-top: 8px; white-space: pre-wrap; word-break: break-all;
+          max-height: 280px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+          -webkit-user-select: text; user-select: text;
+        }
+
+        /* IPAD DỌC */
+        @media (min-width: 700px) and (orientation: portrait) {
+          body { padding: 30px 16px 20px; }
+          .meta-chip { display: inline-block; }
+          .hero-layout { -webkit-flex-direction: row; flex-direction: row; -webkit-align-items: center; align-items: center; }
+          .bike-wrap { width: 38%; height: 152px; margin-bottom: 0; padding-right: 14px; }
+          .bike-img { max-height: 148px; }
+          .hero-info { width: 62%; }
+          .big-metric { font-size: 54px; }
+          .sub-badge .val { font-size: 24px; }
+          .card-wrap { width: 25%; }
+          .section-col.half { width: 50%; }
+          .split-col.half { width: 50%; }
+          .history-item-wrap { width: 50%; }
+        }
+
+        /* IPAD AIR 1 XOAY NGANG */
+        @media (min-width: 760px) and (orientation: landscape) {
+          body { padding: 24px 14px 10px; }
+          .header-wrap {
+            display: -webkit-flex; display: flex;
+            -webkit-align-items: center; align-items: center;
+            -webkit-justify-content: space-between; justify-content: space-between;
+            margin-bottom: 8px;
+          }
+          .top-bar {
+            display: -webkit-flex; display: flex; -webkit-flex-wrap: nowrap; flex-wrap: nowrap;
+            width: 100%; margin-bottom: 0;
+          }
+          .left-status { margin-bottom: 0; margin-right: 8px; }
+          .meta-chip.clock-only { display: inline-block; }
+          .tab-bar-slot { -webkit-flex: 1; flex: 1; max-width: 440px; margin: 0 8px; }
+          .tab-btn { padding: 6px 8px; font-size: 11.5px; }
+          .right-actions { margin-bottom: 0; }
+
+          .cockpit-top {
+            -webkit-flex-direction: row; flex-direction: row;
+            -webkit-align-items: stretch; align-items: stretch;
+            margin: 0 -4px 8px;
+          }
+          .cockpit-hero { width: 33%; padding: 0 4px; display: -webkit-flex; display: flex; }
+          .cockpit-metrics { width: 67%; padding: 0 4px; }
+          .hero-card {
+            width: 100%; margin-bottom: 0; padding: 10px 12px;
+            display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+            -webkit-justify-content: space-between; justify-content: space-between;
+          }
+          .bike-wrap { height: 148px; margin-bottom: 6px; }
+          .bike-img { max-height: 142px; }
+          .big-metric { font-size: 40px; }
+          .sub-badge .val { font-size: 18px; }
+          .progress-track { margin-top: 7px; height: 8px; }
+          .quick-item { width: 50%; padding-bottom: 4px; }
+          .quick-strip { margin-top: 6px; }
+          .quick-box { padding: 4px 5px; }
+
+          .cockpit-metrics .metrics-grid { height: 100%; margin: 0 -3px; }
+          .cockpit-metrics .card-wrap { width: 25%; padding: 0 3px 6px; }
+          .cockpit-metrics .card-wrap:nth-child(n+5) { padding-bottom: 0; }
+          .cockpit-metrics .card {
+            padding: 13px 12px; display: -webkit-flex; display: flex;
+            -webkit-flex-direction: column; flex-direction: column;
+            -webkit-justify-content: space-between; justify-content: space-between;
+          }
+          .cockpit-metrics .card-value { font-size: 22px; }
+          .cockpit-metrics .card-sub { font-size: 10px; }
+          .cockpit-metrics .kv-row { font-size: 10px; margin-top: 3px; padding-top: 3px; }
+
+          .cockpit-bottom { -webkit-flex-direction: row; flex-direction: row; margin: 0 -4px; }
+          .bottom-cells { width: 52%; padding: 0 4px; margin-bottom: 0; }
+          .bottom-cells .card-full { margin-bottom: 0; height: 100%; padding: 10px 11px; }
+          .bottom-charts { width: 48%; padding: 0 4px; }
+          .bottom-charts .section-row { margin: 0; }
+          .bottom-charts .section-col { width: 100%; padding: 0 0 6px; }
+          .bottom-charts .section-col:last-child { padding-bottom: 0; }
+          .bottom-charts .card-full { padding: 8px 10px; }
+          .cell-box { padding: 10px 3px; }
+          .cell-v { font-size: 11px; }
+          .bottom-charts svg { height: 78px; }
+
+          .split-col.half { width: 50%; }
+          .card-wrap.hw-col { width: 25%; }
+          .history-item-wrap { width: 50%; }
+          .raw-pre { max-height: 460px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-shell">
+    <div class="header-wrap">
+        <div class="top-bar">
+            <div class="left-status">
+                <div class="status-pill">
+                    <span class="dot" id="statusDot"></span>
+                    <span id="vehicleStateText">CHỜ BLE XE</span>
+                </div>
+                <span class="meta-chip clock-only" id="topClockChip">--:--:--</span>
+                <span class="meta-chip" id="topPktChip">0 gói • RSSI -- dBm</span>
+            </div>
+
+            <div class="tab-bar-slot" id="tabBarSlotLandscape"></div>
+
+            <div class="right-actions">
+                <span class="ble-badge" id="bleBadge" onclick="connectBLE()">BLE: Mất</span>
+                <button class="btn-top" id="themeBtn" onclick="toggleTheme()">Hồng-Trắng</button>
+            </div>
+        </div>
+
+        <div id="tabBarSlotPortrait">
+            <div class="tab-bar" id="mainTabBar">
+                <button class="tab-btn active" id="tabBtn0" onclick="switchTab(0)">Xe & Pin</button>
+                <button class="tab-btn" id="tabBtn1" onclick="switchTab(1)">Quạt & Mạch</button>
+                <button class="tab-btn" id="tabBtn2" onclick="switchTab(2)">Lịch sử sạc</button>
+                <button class="tab-btn" id="tabBtn3" onclick="switchTab(3)">Chẩn đoán</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 0: XE & PIN -->
+    <div class="tab-pane active" id="tab0">
+        <div class="cockpit-top">
+            <div class="cockpit-hero">
+                <div class="hero-card" id="heroCard">
+                    <div class="hero-layout">
+                        <div class="bike-wrap">
+                            <img src="evo_neo_black.png" alt="VinFast Evo Neo" class="bike-img" onerror="this.style.opacity=0.15">
+                        </div>
+                        <div class="hero-info">
+                            <div class="hero-main-row">
+                                <div>
+                                    <div class="big-metric">
+                                        <span id="mainBigVal">0</span><span class="big-unit" id="mainBigUnit">%</span>
+                                    </div>
+                                    <div class="card-sub" id="heroSubText">EvoNeo-BMS</div>
+                                </div>
+                                <div class="sub-badge">
+                                    <div class="label" id="rightBadgeLabel">QUÃNG ĐƯỜNG</div>
+                                    <div class="val" id="rightBadgeVal">-- km</div>
+                                </div>
+                            </div>
+
+                            <div class="progress-track">
+                                <div class="progress-fill" id="mainProgressBar"></div>
+                            </div>
+
+                            <div class="charge-eta-box" id="chargeEtaBox">
+                                <div class="charge-eta-head">
+                                    <span class="charge-eta-lbl" id="chargeEtaLbl">DỰ ĐOÁN SẠC ĐẦY</span>
+                                    <span class="charge-eta-txt" id="chargeEtaTxt">Đang đo...</span>
+                                </div>
+                                <div class="charge-eta-track">
+                                    <div class="charge-eta-base" id="chargeEtaBase"></div>
+                                    <div class="charge-eta-fill" id="chargeEtaFill"></div>
+                                </div>
+                                <div class="charge-eta-foot">
+                                    <span id="chargeEtaStart">Từ --%</span>
+                                    <span id="chargeEtaPwr">-- W</span>
+                                    <span>Đầy 100%</span>
+                                </div>
+                            </div>
+
+                            <div class="quick-strip">
+                                <div class="quick-item"><div class="quick-box"><div class="quick-lbl">ĐIỆN ÁP</div><div class="quick-val" id="qVolt">0.00 V</div></div></div>
+                                <div class="quick-item"><div class="quick-box"><div class="quick-lbl">DÒNG</div><div class="quick-val" id="qCurr">0.0 A</div></div></div>
+                                <div class="quick-item"><div class="quick-box"><div class="quick-lbl">SOH</div><div class="quick-val" id="qSoh">--%</div></div></div>
+                                <div class="quick-item"><div class="quick-box"><div class="quick-lbl">QUẠT</div><div class="quick-val" id="qFan">--</div></div></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cockpit-metrics">
+                <div class="metrics-grid">
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>CÔNG SUẤT</span><span class="card-tag" id="powerStateTag">IDLE</span></div>
+                            <div class="card-value" id="powerVal">0 W</div>
+                            <div class="card-sub"><span id="voltVal">0.00 V</span> • <span id="currVal">0.0 A</span></div>
+                            <div class="kv-row"><span class="kv-k">Đỉnh phiên</span><span class="kv-v" id="peakPwrVal">0 W</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span id="card2Title">NĂNG LƯỢNG</span><span class="card-tag" id="stageShortTag">ỔN ĐỊNH</span></div>
+                            <div class="card-value" id="card2Val">0 Wh</div>
+                            <div class="card-sub" id="card2Sub">0.0 Ah • SOH --%</div>
+                            <div class="kv-row"><span class="kv-k">OBC 501</span><span class="kv-v" id="obc501Val">--</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>LỆCH CELL</span><span class="card-tag" id="cellPosTag">#--/#--</span></div>
+                            <div class="card-value" id="deltaVal">0 mV</div>
+                            <div class="card-sub" id="cellMinMaxVal">-- – --</div>
+                            <div class="kv-row"><span class="kv-k">Delta 310</span><span class="kv-v" id="delta310Val">-- mV</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>NHIỆT ĐỘ</span><span class="card-tag" id="tempStatusTag">--</span></div>
+                            <div class="card-value"><span id="tempBatVal">--</span>°C</div>
+                            <div class="kv-row"><span class="kv-k">BMS / PCB</span><span class="kv-v"><span id="tempBmsVal">--</span>° / <span id="tempMosVal">--</span>°</span></div>
+                            <div class="kv-row"><span class="kv-k">MCU / S3</span><span class="kv-v"><span id="tempMcuVal">--</span>° / <span id="tempS3Val">--</span>°</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>HÀNH TRÌNH</span><span class="card-tag" id="driveModeTag">--</span></div>
+                            <div class="card-value" id="odoVal">-- km</div>
+                            <div class="kv-row"><span class="kv-k">Tốc độ</span><span class="kv-v" id="spdVal">0.0 km/h</span></div>
+                            <div class="kv-row"><span class="kv-k">Phanh / Mode</span><span class="kv-v" id="brakeModeVal">--</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>SỨC KHỎE</span><span class="card-tag">LFP 21S</span></div>
+                            <div class="card-value" id="sohVal">--%</div>
+                            <div class="kv-row"><span class="kv-k">Chu kỳ</span><span class="kv-v" id="cycleVal">-- lần</span></div>
+                            <div class="kv-row"><span class="kv-k">Sụt áp / SD</span><span class="kv-v"><span id="sagVal">0.00V</span> • <span id="sdShortVal">--</span></span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>BIÊN ĐỘ</span><span class="card-tag" onclick="resetSessionStats()">Đặt lại</span></div>
+                            <div class="card-value" id="voltRangeVal">--</div>
+                            <div class="kv-row"><span class="kv-k">Xả đỉnh</span><span class="kv-v" id="maxDisVal">0.0 A</span></div>
+                            <div class="kv-row"><span class="kv-k">Sạc/Regen</span><span class="kv-v" id="maxChgVal">0.0 A</span></div>
+                        </div>
+                    </div>
+
+                    <div class="card-wrap">
+                        <div class="card">
+                            <div class="card-title"><span>BLE & C3</span><span class="card-tag" id="rssiQualityTag">Chờ</span></div>
+                            <div class="card-value" id="rssiVal">-- dBm</div>
+                            <div class="kv-row"><span class="kv-k">Gói / Cuối</span><span class="kv-v"><span id="pktCountVal">0</span> • <span id="lastPktVal">--</span></span></div>
+                            <div class="kv-row"><span class="kv-k">C3 / Now</span><span class="kv-v" id="c3LinkVal">--</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cockpit-bottom">
+            <div class="bottom-cells">
+                <div class="card-full">
+                    <div class="card-title">
+                        <span>21 CELL LFP (3.00V – 3.65V)</span>
+                        <span class="card-tag" id="cellSummaryTag">Chờ mảng cells</span>
+                    </div>
+                    <div class="cell-grid" id="cellGrid"></div>
+                    <div class="cell-empty-note" id="cellEmptyNote">Đang chờ dữ liệu mảng <code>cells</code> từ mạch EvoNeo-BMS.</div>
+                </div>
+            </div>
+
+            <div class="bottom-charts">
+                <div class="section-row">
+                    <div class="section-col half">
+                        <div class="card-full" style="margin-bottom:0;">
+                            <div class="card-title"><span>BIỂU ĐỒ CÔNG SUẤT (W)</span><span class="card-tag" id="sparkPwrNow">0 W</span></div>
+                            <div class="spark-wrap">
+                                <div class="spark-meta"><span id="sparkPwrMax">Max: --</span><span id="sparkPwrMin">Min: --</span></div>
+                                <svg viewBox="0 0 320 56" width="100%" height="56" preserveAspectRatio="none">
+                                    <line x1="0" y1="28" x2="320" y2="28" stroke="rgba(142,152,173,0.28)" stroke-width="1" stroke-dasharray="4,4"/>
+                                    <polyline id="linePwr" fill="none" stroke="#00E676" stroke-width="2.2" points="0,28 320,28"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="section-col half">
+                        <div class="card-full" style="margin-bottom:0;">
+                            <div class="card-title"><span>BIỂU ĐỒ ĐIỆN ÁP (V)</span><span class="card-tag" id="sparkVoltNow" style="color:#00B0FF;">0.00 V</span></div>
+                            <div class="spark-wrap">
+                                <div class="spark-meta"><span id="sparkVoltMax">Max: --</span><span id="sparkVoltMin">Min: --</span></div>
+                                <svg viewBox="0 0 320 56" width="100%" height="56" preserveAspectRatio="none">
+                                    <line x1="0" y1="28" x2="320" y2="28" stroke="rgba(142,152,173,0.28)" stroke-width="1" stroke-dasharray="4,4"/>
+                                    <polyline id="lineVolt" fill="none" stroke="#00B0FF" stroke-width="2.2" points="0,28 320,28"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 1: QUẠT & MẠCH PHẦN CỨNG -->
+    <div class="tab-pane" id="tab1">
+        <div class="split-row">
+            <div class="split-col half">
+                <div class="card-full" style="margin-bottom:0; height:100%;">
+                    <div class="card-title">
+                        <span>ĐIỀU KHIỂN QUẠT TẢN NHIỆT (ESP32-S3)</span>
+                        <span class="badge-state" id="fanBadge">Chờ dữ liệu</span>
+                    </div>
+                    <div class="card-sub">Chế độ: <strong id="fanModeText">--</strong> • S3: <strong id="hwTempS3">--°C</strong> • PCB/MOS: <strong id="hwTempMos">--°C</strong></div>
+                    <div class="btn-row">
+                        <div class="btn-col"><button class="ctrl-btn blue" onclick="sendCmd('FAN:AUTO')">Tự động</button></div>
+                        <div class="btn-col"><button class="ctrl-btn green" onclick="sendCmd('FAN:ON')">Bật quạt</button></div>
+                        <div class="btn-col"><button class="ctrl-btn red" onclick="sendCmd('FAN:OFF')">Tắt quạt</button></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="split-col half">
+                <div class="card-full" style="margin-bottom:0; height:100%;">
+                    <div class="card-title">
+                        <span>CHẾ ĐỘ NGUỒN ESP32-S3</span>
+                        <span class="badge-state" id="pwrModeBadge">--</span>
+                    </div>
+                    <div class="card-sub">Điều khiển trực tiếp qua BLE • Lệnh cuối: <strong id="lastCmdStatus">Sẵn sàng</strong></div>
+                    <div class="btn-row">
+                        <div class="btn-col qtr"><button class="ctrl-btn green" onclick="sendCmd('PWR:ACTIVE')">Thức dậy</button></div>
+                        <div class="btn-col qtr"><button class="ctrl-btn purple" onclick="sendCmd('PWR:STANDBY')">Ngủ giả</button></div>
+                        <div class="btn-col qtr"><button class="ctrl-btn amber" onclick="confirmCmd('PWR:DEEPSLEEP','Đưa ESP32-S3 vào ngủ sâu? Sẽ cần bấm nút BOOT trên mạch để đánh thức.')">Ngủ sâu</button></div>
+                        <div class="btn-col qtr"><button class="ctrl-btn red" onclick="confirmCmd('ESP:RESET','Khởi động lại mạch ESP32-S3?')">Reset S3</button></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card-full">
+            <div class="card-title"><span>TIỆN ÍCH CƠ BẢN</span></div>
+            <div class="btn-row">
+                <div class="btn-col"><button class="ctrl-btn pink" onclick="sendCmd('SHARE:PHONE')">Về iPad</button></div>
+                <div class="btn-col"><button class="ctrl-btn slate" onclick="sendCmd('SHARE:C3')">Gửi qua C3</button></div>
+                <div class="btn-col"><button class="ctrl-btn blue" onclick="syncTimeNow()">Đồng bộ giờ</button></div>
+            </div>
+        </div>
+
+        <div class="metrics-grid">
+            <div class="card-wrap hw-col">
+                <div class="card">
+                    <div class="card-title"><span>ESP32-S3 (GẦM XE)</span></div>
+                    <div class="card-value" id="hwS3TempCard">--°C</div>
+                    <div class="kv-row"><span class="kv-k">RAM trống</span><span class="kv-v" id="hwHeapVal">-- KB</span></div>
+                    <div class="kv-row"><span class="kv-k">Reset gần nhất</span><span class="kv-v" id="hwRstVal">--</span></div>
+                </div>
+            </div>
+            <div class="card-wrap hw-col">
+                <div class="card">
+                    <div class="card-title"><span>ESP32-C3 (GHI-ĐÔNG)</span><span class="card-tag" id="hwC3Online">Offline</span></div>
+                    <div class="card-value" id="hwC3TempCard">--°C</div>
+                    <div class="kv-row"><span class="kv-k">Độ trễ ESP-NOW</span><span class="kv-v" id="hwNowMs">-- ms</span></div>
+                    <div class="kv-row"><span class="kv-k">Tỉ lệ OK</span><span class="kv-v" id="hwNowOk">--%</span></div>
+                </div>
+            </div>
+            <div class="card-wrap hw-col">
+                <div class="card">
+                    <div class="card-title"><span>THẺ MICROSD</span><span class="card-tag" id="hwSdStatus">--</span></div>
+                    <div class="card-value" id="hwSdFree">-- GB</div>
+                    <div class="kv-row"><span class="kv-k">Tổng</span><span class="kv-v" id="hwSdTotal">-- GB</span></div>
+                    <div class="kv-row"><span class="kv-k">Số file log</span><span class="kv-v" id="hwSdFiles">--</span></div>
+                </div>
+            </div>
+            <div class="card-wrap hw-col">
+                <div class="card">
+                    <div class="card-title"><span>GHI LOG HÀNH TRÌNH</span></div>
+                    <div class="btn-row" style="margin-top:8px;">
+                        <div class="btn-col half"><button class="ctrl-btn green" style="padding:10px 6px;" onclick="sendCmd('SD:START')">Bắt đầu SD</button></div>
+                        <div class="btn-col half"><button class="ctrl-btn red" style="padding:10px 6px;" onclick="sendCmd('SD:STOP')">Dừng SD</button></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB 2: LỊCH SỬ SẠC -->
+    <div class="tab-pane" id="tab2">
+        <div class="card-full">
+            <div class="card-title">
+                <span>LỊCH SỬ CÁC LẦN SẠC</span>
+                <span class="card-tag" id="historySummary">0 phiên</span>
+            </div>
+            <div class="btn-row">
+                <div class="btn-col half"><button class="ctrl-btn blue" style="padding:10px;" onclick="sendCmd('CHG:SYNC')">Đồng bộ từ thẻ SD (CHG:SYNC)</button></div>
+                <div class="btn-col half"><button class="ctrl-btn red" style="padding:10px;" onclick="clearHistory()">Làm mới danh sách từ thẻ SD</button></div>
+            </div>
+        </div>
+        <div class="history-grid" id="historyList"></div>
+    </div>
+
+    <!-- TAB 3: CAN LIVE & JSON -->
+    <div class="tab-pane" id="tab3">
+        <div class="split-row">
+            <div class="split-col half">
+                <div class="card-full" style="margin-bottom:0; height:100%;">
+                    <div class="card-title">
+                        <span>CHẨN ĐOÁN NHANH & CẢNH BÁO</span>
+                        <span class="card-tag" id="diagHealthBadge">Chờ dữ liệu</span>
+                    </div>
+                    <div class="metrics-grid" style="margin-top:6px;">
+                        <div class="card-wrap" style="width:50%;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>SỨC KHỎE CELL</span></div>
+                                <div class="card-value" style="font-size:15px;" id="diagCellStatus">--</div>
+                                <div class="card-sub" id="diagCellSub">Chờ đo lệch cell</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>TỐC ĐỘ ĐỈNH</span></div>
+                                <div class="card-value" style="font-size:15px;" id="diagMaxSpd">0.0 km/h</div>
+                                <div class="card-sub" id="diagTempStatus">Nhiệt độ: --</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;padding-bottom:0;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>ĐỈNH XẢ / SẠC</span></div>
+                                <div class="card-value" style="font-size:14px;" id="diagCurrPeaks">0.0 / 0.0 A</div>
+                                <div class="card-sub" id="diagPeakW">Đỉnh P: 0 W</div>
+                            </div>
+                        </div>
+                        <div class="card-wrap" style="width:50%;padding-bottom:0;">
+                            <div class="card" style="padding:8px 10px;">
+                                <div class="card-title"><span>BIÊN ĐỘ ĐIỆN ÁP</span></div>
+                                <div class="card-value" style="font-size:14px;" id="diagVoltBand">--</div>
+                                <div class="card-sub" id="diagBleSummary">BLE: Chờ kết nối</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-title" style="margin-top:10px;">
+                        <span>NHẬT KÝ BẤT THƯỜNG (LỆCH CELL / QUÁ NHIỆT / BLE)</span>
+                        <span class="card-tag" style="cursor:pointer;" onclick="clearAlertLog()">Xóa nhật ký</span>
+                    </div>
+                    <pre class="raw-pre" id="alertLogPre" style="max-height:175px;">Hệ thống ổn định — chưa ghi nhận cảnh báo nào.</pre>
+                </div>
+            </div>
+            <div class="split-col half">
+                <div class="card-full" style="margin-bottom:0; height:100%;">
+                    <div class="card-title">
+                        <span>GÓI JSON THÔ GẦN NHẤT</span>
+                        <span class="card-tag" id="debugKeyCount">0 key</span>
+                    </div>
+                    <pre class="raw-pre" id="rawJsonPre" style="max-height:170px;">Đang chờ dữ liệu từ EvoNeo-BMS...</pre>
+                    <div class="card-title" style="margin-top:10px;">
+                        <span>LOG GÓI BLE THÔ (RX / TX / CHUNK)</span>
+                        <span class="card-tag" id="rawLogCount">0 dòng</span>
+                    </div>
+                    <pre class="raw-pre" id="rawLogPre" style="max-height:240px;">Chưa có log...</pre>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-bar" id="toastBar"></div>
+
+<script>
+    function pad2(n) { return n < 10 ? ('0' + n) : ('' + n); }
+
+    function layoutTabBar() {
+      var tabBar = document.getElementById('mainTabBar');
+      var slotL = document.getElementById('tabBarSlotLandscape');
+      var slotP = document.getElementById('tabBarSlotPortrait');
+      if (!tabBar || !slotL || !slotP) return;
+      var isLandscapePad = (window.innerWidth >= 760 && window.innerWidth > window.innerHeight);
+      if (isLandscapePad) {
+        if (tabBar.parentNode !== slotL) slotL.appendChild(tabBar);
+      } else {
+        if (tabBar.parentNode !== slotP) slotP.appendChild(tabBar);
+      }
+    }
+    window.addEventListener('resize', layoutTabBar);
+    window.addEventListener('orientationchange', function() { setTimeout(layoutTabBar, 120); });
+    layoutTabBar();
+
+    var toastTimer = null;
+    function showToast(msg) {
+      var el = document.getElementById('toastBar');
+      el.innerText = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function() { el.classList.remove('show'); }, 2200);
+    }
+
+    function applyTheme(t) {
+      var btn = document.getElementById('themeBtn');
+      if (t === 'pink') {
+        document.documentElement.classList.add('theme-pink');
+        document.body.classList.add('theme-pink');
+        btn.innerText = 'Theme Tối';
+      } else {
+        document.documentElement.classList.remove('theme-pink');
+        document.body.classList.remove('theme-pink');
+        btn.innerText = 'Hồng-Trắng';
+      }
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.setTheme) {
+        window.webkit.messageHandlers.setTheme.postMessage(t);
+      }
+    }
+    function toggleTheme() {
+      var next = document.body.classList.contains('theme-pink') ? 'dark' : 'pink';
+      localStorage.setItem('evoneo_theme', next);
+      applyTheme(next);
+    }
+    applyTheme(localStorage.getItem('evoneo_theme') || 'dark');
+
+    function switchTab(idx) {
+      var i;
+      for (i = 0; i < 4; i++) {
+        var btn = document.getElementById('tabBtn' + i);
+        var pane = document.getElementById('tab' + i);
+        if (i === idx) { btn.classList.add('active'); pane.classList.add('active'); }
+        else { btn.classList.remove('active'); pane.classList.remove('active'); }
+      }
+      if (idx === 2) renderHistory();
+    }
+
+    function updateClock() {
+      var now = new Date();
+      document.getElementById('topClockChip').innerText = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    function connectBLE() {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bleConnect) {
+        window.webkit.messageHandlers.bleConnect.postMessage("connect");
+      } else {
+        showToast("Chỉ hoạt động trong app iOS");
+      }
+    }
+
+    function sendCmd(cmd) {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bleSend) {
+        window.webkit.messageHandlers.bleSend.postMessage(cmd);
+      } else {
+        showToast("Chưa nối cầu BLE iOS: " + cmd);
+      }
+    }
+
+    function confirmCmd(cmd, msg) { if (confirm(msg)) sendCmd(cmd); }
+    function syncTimeNow() { sendCmd('TIME:' + Math.floor(Date.now() / 1000)); }
+
+    window.onCommandStatus = function(cmd, ok, note) {
+      document.getElementById('lastCmdStatus').innerText = (ok ? '✓ ' : '✕ ') + cmd;
+      showToast((ok ? 'Đã gửi: ' : 'Lỗi: ') + cmd + (note ? (' (' + note + ')') : ''));
+    };
+
+    var lastRssi = null;
+    var pktCount = 0;
+    var isChargingSession = false;
+    var sessionStartWh = 0;
+    var sessionStartSoc = 0;
+    var sessionStartTime = null;
+    var sessionStartTimestamp = 0;
+    var emaChargePowerW = 0;
+    var lockedEtaSeconds = null;
+
+    var peakAbsPwr = 0;
+    var minSessVolt = null;
+    var maxSessVolt = null;
+    var maxDisCurr = 0;
+    var maxChgCurr = 0;
+
+    var pwrHistory = [];
+    var voltHistory = [];
+    var MAX_POINTS = 40;
+    var alertLogs = [];
+    var lastAlertTs = {};
+    var smoothCurr = 0;
+    var smoothPwr = 0;
+    var hasSmoothInit = false;
+    var maxSessSpd = 0;
+    var lastSparkPushTs = 0;
+
+    function addAlertLog(key, msg) {
+      var nowMs = Date.now();
+      if (lastAlertTs[key] && (nowMs - lastAlertTs[key]) < 30000) return;
+      lastAlertTs[key] = nowMs;
+      var dt = new Date();
+      var ts = pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
+      alertLogs.unshift(ts + '  ' + msg);
+      if (alertLogs.length > 20) alertLogs = alertLogs.slice(0, 20);
+      setText('alertLogPre', alertLogs.join('\n'));
+    }
+
+    window.addAlertLog = addAlertLog;
+    function clearAlertLog() {
+      alertLogs = [];
+      lastAlertTs = {};
+      setText('alertLogPre', 'Hệ thống ổn định — chưa ghi nhận cảnh báo nào.');
+    }
+
+    function resetSessionStats() {
+      peakAbsPwr = 0; minSessVolt = null; maxSessVolt = null; maxDisCurr = 0; maxChgCurr = 0; maxSessSpd = 0;
+      pwrHistory = []; voltHistory = [];
+      document.getElementById('peakPwrVal').innerText = '0 W';
+      document.getElementById('voltRangeVal').innerText = '--';
+      document.getElementById('maxDisVal').innerText = '0.0 A';
+      document.getElementById('maxChgVal').innerText = '0.0 A';
+      drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0, 80);
+      drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2, 1.0);
+      showToast('Đã đặt lại biên độ phiên');
+    }
+
+    function updateTopPktChip() {
+      var rssiTxt = (lastRssi !== null) ? (lastRssi + ' dBm') : '-- dBm';
+      document.getElementById('topPktChip').innerText = pktCount + ' gói • RSSI ' + rssiTxt;
+    }
+
+    window.updateBleStatus = function(text, isConnected) {
+      var badge = document.getElementById('bleBadge');
+      badge.innerText = text;
+      if (isConnected) {
+        badge.classList.add('connected');
+        if (pktCount === 0) {
+          document.getElementById('vehicleStateText').innerText = 'ĐÃ NỐI • CHỜ DỮ LIỆU';
+        }
+      } else {
+        if (badge.classList.contains('connected')) addAlertLog('ble_disc', 'Mất kết nối BLE với xe');
+        badge.classList.remove('connected');
+        if (pktCount === 0) {
+          document.getElementById('vehicleStateText').innerText = 'CHỜ BLE XE';
+        }
+      }
+    };
+
+    var rawBleLogs = [];
+    window.onBleRawChunk = function(raw) {
+      var now = new Date();
+      var ts = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+      rawBleLogs.unshift(ts + ' ' + raw);
+      if (rawBleLogs.length > 35) rawBleLogs = rawBleLogs.slice(0, 35);
+      var pre = document.getElementById('rawLogPre');
+      if (pre) pre.innerText = rawBleLogs.join('\n');
+      var cnt = document.getElementById('rawLogCount');
+      if (cnt) cnt.innerText = rawBleLogs.length + ' dòng';
+    };
+
+    window.updateBleRssi = function(rssi) {
+      lastRssi = Number(rssi);
+      document.getElementById('rssiVal').innerText = lastRssi + ' dBm';
+      var q = 'Yếu';
+      if (lastRssi >= -60) q = 'Rất mạnh';
+      else if (lastRssi >= -72) q = 'Tốt';
+      else if (lastRssi >= -82) q = 'TB';
+      document.getElementById('rssiQualityTag').innerText = q;
+      updateTopPktChip();
+    };
+
+    function formatEtaClock(sec) {
+      if (!sec || sec <= 0) return 'Sắp đầy';
+      var endDt = new Date(Date.now() + sec * 1000);
+      return formatEta(sec) + ' • ' + pad2(endDt.getHours()) + ':' + pad2(endDt.getMinutes());
+    }
+
+    setInterval(function() {
+      if (isChargingSession && lockedEtaSeconds !== null && lockedEtaSeconds > 0) {
+        lockedEtaSeconds--;
+        var etaTxt = formatEtaClock(lockedEtaSeconds);
+        document.getElementById('rightBadgeVal').innerText = etaTxt;
+        setText('chargeEtaTxt', etaTxt);
+      }
+    }, 1000);
+
+    function formatEta(sec) {
+      if (!sec || sec <= 0) return "Sắp đầy";
+      var h = Math.floor(sec / 3600);
+      var m = Math.floor((sec % 3600) / 60);
+      return h > 0 ? (h + "g " + m + "p") : (m + " phút");
+    }
+
+    function drawSparkline(polyId, arr, maxId, minId, unit, decimals, minSpan) {
+      var poly = document.getElementById(polyId);
+      if (!poly) return;
+      if (arr.length < 2) {
+        poly.setAttribute('points', '0,28 320,28');
+        document.getElementById(maxId).innerText = 'Max: --';
+        document.getElementById(minId).innerText = 'Min: --';
+        return;
+      }
+      var minV = arr[0], maxV = arr[0], i;
+      for (i = 1; i < arr.length; i++) {
+        if (arr[i] < minV) minV = arr[i];
+        if (arr[i] > maxV) maxV = arr[i];
+      }
+      document.getElementById(maxId).innerText = 'Max: ' + maxV.toFixed(decimals) + unit;
+      document.getElementById(minId).innerText = 'Min: ' + minV.toFixed(decimals) + unit;
+
+      var rawSpan = maxV - minV;
+      var floorSpan = minSpan || 1;
+      var dispSpan = Math.max(rawSpan, floorSpan);
+      var mid = (maxV + minV) / 2;
+      var lo = mid - (dispSpan / 2);
+      var pts = [];
+      for (i = 0; i < arr.length; i++) {
+        var x = (i / (arr.length - 1)) * 320;
+        var y = 51 - (((arr[i] - lo) / dispSpan) * 44);
+        pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+      }
+      poly.setAttribute('points', pts.join(' '));
+    }
+
+    var lastValidCells = null;
+    var lastCellStats = null;
+    function renderCells(cells) {
+      var grid = document.getElementById('cellGrid');
+      var note = document.getElementById('cellEmptyNote');
+      var tag = document.getElementById('cellSummaryTag');
+      if (!cells || !cells.length || cells.length < 2) {
+        if (lastValidCells && lastValidCells.length >= 2) {
+          return lastCellStats;
+        }
+        grid.innerHTML = '';
+        note.style.display = 'block';
+        tag.innerText = 'Chờ mảng cells';
+        return null;
+      }
+      // Check if incoming cells array has at least one non-zero reading
+      var hasNonZero = false;
+      for (var nz = 0; nz < cells.length; nz++) {
+        if (Number(cells[nz]) > 0) { hasNonZero = true; break; }
+      }
+      if (!hasNonZero && lastValidCells && lastValidCells.length >= 2) {
+        return lastCellStats;
+      }
+      var sig = cells.slice(0, 21).join(',');
+      if (hasNonZero) {
+        if (window.__lastCellsSig === sig && lastCellStats) {
+          return lastCellStats;
+        }
+        window.__lastCellsSig = sig;
+        lastValidCells = cells.slice();
+      }
+      note.style.display = 'none';
+      var minV = 99, maxV = 0, minIdx = 0, maxIdx = 0, i;
+      var norm = [];
+      for (i = 0; i < Math.min(21, cells.length); i++) {
+        var v = Number(cells[i]);
+        if (v > 20) v = v / 1000;
+        norm.push(v);
+        if (v > 0 && v < minV) { minV = v; minIdx = i; }
+        if (v > maxV) { maxV = v; maxIdx = i; }
+      }
+      if (minV > maxV) { minV = 0; }
+      var diffMv = (minV > 0 && maxV > 0) ? Math.round((maxV - minV) * 1000) : 0;
+      tag.innerText = norm.length + ' cell • Lệch ' + diffMv + ' mV';
+
+      var html = '';
+      for (i = 0; i < norm.length; i++) {
+        var cls = 'cell-box';
+        if (i === maxIdx) cls += ' is-max';
+        else if (i === minIdx) cls += ' is-min';
+        var pct = Math.max(0, Math.min(100, ((norm[i] - 3.0) / 0.65) * 100));
+        html += '<div class="cell-item"><div class="' + cls + '">' +
+          '<div class="cell-id">#' + (i + 1) + '</div>' +
+          '<div class="cell-v">' + norm[i].toFixed(3) + '</div>' +
+          '<div class="cell-bar-track"><div class="cell-bar-fill" style="width:' + pct.toFixed(0) + '%"></div></div>' +
+          '</div></div>';
+      }
+      grid.innerHTML = html;
+      var stats = { minV: minV, maxV: maxV, minId: minIdx + 1, maxId: maxIdx + 1, diffMv: diffMv };
+      if (hasNonZero) lastCellStats = stats;
+      return stats;
+    }
+
+    function pickDefined() {
+      for (var i = 0; i < arguments.length; i++) {
+        if (arguments[i] !== undefined && arguments[i] !== null && arguments[i] !== '') return arguments[i];
+      }
+      return arguments.length > 0 ? arguments[arguments.length - 1] : null;
+    }
+    function isValidNum(v) {
+      return v !== undefined && v !== null && v !== '' && !isNaN(Number(v));
+    }
+
+    function setText(id, val) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var s = (val === undefined || val === null) ? '' : ('' + val);
+      if (el.innerText !== s) el.innerText = s;
+    }
+
+    window.updateTelemetry = function(rawJson) {
+      var d;
+      try { d = (typeof rawJson === 'string') ? JSON.parse(rawJson) : rawJson; }
+      catch (e) {
+        var rjp = document.getElementById('rawJsonPre');
+        if (rjp) rjp.innerText = 'PARSE_ERR: ' + (e && e.message ? e.message : e);
+        return;
+      }
+      if (!d || typeof d !== 'object') return;
+
+      pktCount++;
+      var nowObj = new Date();
+      var timeStr = pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes()) + ':' + pad2(nowObj.getSeconds());
+      document.getElementById('pktCountVal').innerText = pktCount;
+      document.getElementById('lastPktVal').innerText = timeStr;
+      updateTopPktChip();
+
+      var keyCount = 0;
+      for (var k in d) { if (d.hasOwnProperty(k)) keyCount++; }
+      document.getElementById('debugKeyCount').innerText = keyCount + ' key';
+      document.getElementById('rawJsonPre').innerText = JSON.stringify(d, null, 2);
+
+
+
+      if (d.charge_history && d.charge_history.length) {
+        mergeExternalChargeHistory(d.charge_history);
+      }
+
+      // Gỡ return sớm: hợp nhất với lastGood để gói phụ/gói phẳng vẫn cập nhật UI
+      var lastGood = window.__evoneoLastGood || {};
+      var hasTelemetry = (
+        d.soc !== undefined ||
+        d.voltage !== undefined || d.volt !== undefined || d.v !== undefined ||
+        d.current !== undefined || d.curr !== undefined || d.i !== undefined ||
+        d.speedKmh !== undefined || d.spd !== undefined ||
+        d.cells !== undefined || d.cellVoltages !== undefined || d.v_cells !== undefined ||
+        d.cellAvg !== undefined || d.obc501V !== undefined || d.obc501A !== undefined ||
+        d.mcuTempC !== undefined || d.driveMode !== undefined || d.keyOn !== undefined
+      );
+      var merged = Object.assign({}, lastGood);
+      for (var mk in d) {
+        if (d.hasOwnProperty(mk) && d[mk] !== undefined && d[mk] !== null) {
+          // Không ghi đè mảng cells tốt bằng mảng rỗng/toàn 0
+          if ((mk === 'cells' || mk === 'cellVoltages' || mk === 'v_cells') && (!d[mk].length || d[mk].length < 2)) continue;
+          // Không ghi đè điện áp/SOC đang có bằng 0 nếu gói thiếu trường phụ
+          if ((mk === 'voltage' || mk === 'volt' || mk === 'v') && Number(d[mk]) <= 0 && Number(lastGood.voltage) > 10) continue;
+          if (mk === 'soc' && Number(d[mk]) <= 0 && Number(lastGood.soc) > 0) continue;
+          if (mk === 'mcuTempC' && Number(d[mk]) <= -100 && lastGood.mcuTempC !== undefined) continue;
+          if (mk === 'driveMode' && (!d[mk] || d[mk] === 'OFF') && lastGood.driveMode && lastGood.driveMode !== 'OFF') continue;
+          merged[mk] = d[mk];
+        }
+      }
+      d = merged;
+      window.__evoneoLastGood = merged;
+
+      var cellAvgNum = Number(d.cellAvg);
+      var fallbackVolt = (isValidNum(d.cellAvg) && cellAvgNum > 0)
+        ? (cellAvgNum > 20 ? (cellAvgNum / 1000) * 21 : cellAvgNum * 21)
+        : (lastGood.voltage !== undefined ? lastGood.voltage : 0);
+
+      var soc = Number(pickDefined(d.soc, lastGood.soc, 0));
+      var soh = pickDefined(d.soh, lastGood.soh, null);
+      var volt = Number(pickDefined(d.voltage, d.volt, d.v, fallbackVolt, 0));
+      var rawCurr = Number(pickDefined(d.current, d.curr, d.i, lastGood.current, 0));
+      var rawPwr = Number(pickDefined(d.power, d.pwr, d.p, volt * rawCurr));
+      // Đảo dấu hiển thị: (-) là XẢ, (+) là SẠC / REGEN
+      var targetCurr = -rawCurr;
+      var targetPwr = -rawPwr;
+      // Vùng chết (deadband) khi xe đứng yên: lọc nhiễu 0.0A <-> 0.1A, 1W <-> 6W
+      if (!chargerOn && Math.abs(targetCurr) < 0.25 && Math.abs(spd) < 0.8) {
+        targetCurr = 0;
+        targetPwr = 0;
+      }
+      // Làm mượt EMA để ampe và công suất ổn định, không giật khi gói BLE về lẻ
+      if (!hasSmoothInit) {
+        smoothCurr = targetCurr;
+        smoothPwr = targetPwr;
+        hasSmoothInit = true;
+      } else {
+        smoothCurr = (targetCurr === 0 && Math.abs(smoothCurr) < 0.35) ? 0 : (smoothCurr * 0.65 + targetCurr * 0.35);
+        smoothPwr = (targetPwr === 0 && Math.abs(smoothPwr) < 12) ? 0 : (smoothPwr * 0.65 + targetPwr * 0.35);
+      }
+      var curr = (Math.abs(smoothCurr) < 0.05) ? 0 : smoothCurr;
+      var pwr = (Math.abs(smoothPwr) < 1.0) ? 0 : smoothPwr;
+      var spd = Number(pickDefined(d.speedKmh, d.spd, lastGood.speedKmh, 0));
+      var cyc = pickDefined(d.cycles, d.cyc, lastGood.cycles, null);
+      var odo = pickDefined(d.odoMcuKm, d.odo, lastGood.odo, null);
+      var wh = Number(pickDefined(d.wh, Math.round(2000 * (soc / 100))));
+      var rng = Number(pickDefined(d.rng, soc * 0.65));
+      var ah = Number(pickDefined(d.ah, wh / Math.max(48, volt || 67.2)));
+      var sag = Number(pickDefined(d.sag, 0));
+
+      if (isValidNum(soc) && soc > 0) merged.soc = soc;
+      if (isValidNum(soh) && soh > 0) merged.soh = soh;
+      if (isValidNum(volt) && volt > 10) merged.voltage = volt;
+      if (isValidNum(rawCurr)) merged.current = rawCurr;
+      if (isValidNum(spd)) merged.speedKmh = spd;
+      if (isValidNum(cyc)) merged.cycles = cyc;
+      if (isValidNum(odo) && odo > 0) merged.odo = odo;
+      window.__evoneoLastGood = merged;
+
+      var tBat = pickDefined(d.tempCell, d.tBat, d.t_bat, '--');
+      var tBms = pickDefined(d.tempBMS, d.tBms, d.t_bms, '--');
+      var tMos = pickDefined(d.tempPCB, d.tMos, d.t_mos, '--');
+      var tMcu = pickDefined(d.mcuTempC, d.tMcu, d.t_mcu, '--');
+      var tS3 = pickDefined(d.esp32TempC, d.tempS3, d.tS3, '--');
+      var tC3 = pickDefined(d.c3TempC, d.esp32C3TempC, d.tempC3, d.tC3, '--');
+
+      var driveMode = (pickDefined(d.driveMode, d.mode, d.v_state, d.status, '') + '').toUpperCase();
+      var chargerOn = !!(pickDefined(d.chargerOn, d.chg, false) || driveMode === 'CHARGING');
+      var brakeOn = !!pickDefined(d.brakeActive, d.brk, false);
+      var regenFlag = !!(pickDefined(d.regenActive, d.reg, false) || (curr > 0.5 && !chargerOn));
+      var pState = d.p_state || (chargerOn ? 'CHARGING' : (regenFlag ? 'REGEN' : (curr < -0.2 ? 'DISCHARGING' : 'IDLE')));
+
+      var c3Online = !!(pickDefined(d.c3Online, d.c3, false));
+      var sdReady = !!(pickDefined(d.sdReady, d.sdOk, d.sd, false));
+      var fanOn = pickDefined(d.fanOn, null);
+      var fanMode = pickDefined(d.fanMode, '--');
+      var pwrMode = pickDefined(d.pwrMode, null);
+
+      // Bỏ toàn bộ điều kiện đoán bật/tắt khóa: có dữ liệu gì hiển thị thẳng dữ liệu đó
+      var stateMap = {
+        'CHARGING':    { label: 'ĐANG SẠC',       color: '#00E676' },
+        'P_KICKSTAND': { label: 'P / CHÂN CHỐNG', color: '#FFB300' },
+        'P':           { label: 'P (ĐỖ XE)',      color: '#90A4AE' },
+        'READY':       { label: 'READY',          color: '#00E5FF' },
+        'ECO':         { label: 'ECO',            color: '#00E676' },
+        'SPORT':       { label: 'SPORT',          color: '#FF6D00' },
+        'OFF':         { label: 'ĐÃ NHẬN DỮ LIỆU', color: '#00E676' }
+      };
+      var vState = chargerOn ? 'CHARGING' : (driveMode || 'LIVE');
+      var st = stateMap[vState] || { label: (driveMode && driveMode !== 'OFF') ? driveMode : 'ĐÃ NHẬN DỮ LIỆU', color: '#00E676' };
+      document.getElementById('vehicleStateText').innerText = st.label;
+      document.getElementById('statusDot').style.background = st.color;
+      document.getElementById('statusDot').style.boxShadow = '0 0 10px ' + st.color;
+
+      if (pState === 'CHARGING') {
+        var absChgW = Math.abs(pwr);
+        if (!isChargingSession) {
+          isChargingSession = true; sessionStartWh = wh; sessionStartSoc = soc;
+          sessionStartTimestamp = Date.now();
+          sessionStartTime = pad2(nowObj.getHours()) + ':' + pad2(nowObj.getMinutes());
+          emaChargePowerW = absChgW > 30 ? absChgW : 0;
+        } else if (absChgW > 30) {
+          emaChargePowerW = (emaChargePowerW > 30) ? ((emaChargePowerW * 0.85) + (absChgW * 0.15)) : absChgW;
+        }
+        var sohPct = isValidNum(soh) ? Number(soh) : 100;
+        var capWh = 2000 * (sohPct / 100);
+        var missingWh = Math.max(0, capWh - wh);
+        var cvFactor = (soc >= 90) ? 1.25 : 1.12;
+        if (soc >= 99.5 || missingWh <= 10) {
+          lockedEtaSeconds = 0;
+          document.getElementById('rightBadgeVal').innerText = 'Sắp đầy';
+        } else if (emaChargePowerW > 30) {
+          var calcEtaSec = Math.round((missingWh / emaChargePowerW) * 3600 * cvFactor);
+          if (lockedEtaSeconds === null || Math.abs(calcEtaSec - lockedEtaSeconds) > 120) {
+            lockedEtaSeconds = calcEtaSec;
+          } else {
+            lockedEtaSeconds = Math.round((lockedEtaSeconds * 0.8) + (calcEtaSec * 0.2));
+          }
+          document.getElementById('rightBadgeVal').innerText = formatEtaClock(lockedEtaSeconds);
+        } else {
+          document.getElementById('rightBadgeVal').innerText = 'Đang đo...';
+        }
+        var chargedWh = Math.max(0, wh - sessionStartWh);
+        document.getElementById('mainBigVal').innerText = soc.toFixed(1);
+        document.getElementById('mainBigUnit').innerText = '%';
+        document.getElementById('heroSubText').innerText = 'Nạp phiên: +' + chargedWh.toFixed(0) + ' Wh';
+        document.getElementById('rightBadgeLabel').innerText = 'THỜI GIAN ĐẦY';
+        document.getElementById('card2Title').innerText = 'ĐÃ NẠP';
+        document.getElementById('card2Val').innerText = '+' + chargedWh.toFixed(0) + ' Wh';
+        document.getElementById('card2Sub').innerText = 'Từ ' + sessionStartSoc.toFixed(0) + '% • ' + wh + ' Wh';
+        var chgStage = (soc >= 92 && Math.abs(curr) < 3.5) ? 'CV' : 'CC';
+        document.getElementById('stageShortTag').innerText = chgStage;
+        var etaBox = document.getElementById('chargeEtaBox');
+        if (etaBox) etaBox.classList.add('active');
+        setText('chargeEtaLbl', 'DỰ ĐOÁN SẠC ĐẦY • ' + chgStage);
+        setText('chargeEtaTxt', document.getElementById('rightBadgeVal').innerText);
+        setText('chargeEtaStart', 'Từ ' + sessionStartSoc.toFixed(0) + '%');
+        setText('chargeEtaPwr', (emaChargePowerW > 0 ? Math.round(emaChargePowerW) : Math.round(absChgW)) + ' W');
+        var etaBaseEl = document.getElementById('chargeEtaBase');
+        var etaFillEl = document.getElementById('chargeEtaFill');
+        if (etaBaseEl) etaBaseEl.style.width = Math.max(0, Math.min(100, sessionStartSoc)) + '%';
+        if (etaFillEl) etaFillEl.style.width = Math.max(0, Math.min(100, soc)) + '%';
+      } else {
+        var etaBoxOff = document.getElementById('chargeEtaBox');
+        if (etaBoxOff) etaBoxOff.classList.remove('active');
+        if (isChargingSession) {
+          var durMin = Math.max(1, Math.round((Date.now() - sessionStartTimestamp) / 60000));
+          isChargingSession = false; lockedEtaSeconds = null;
+        }
+        if (spd > 0.8) {
+          document.getElementById('mainBigVal').innerText = spd.toFixed(0);
+          document.getElementById('mainBigUnit').innerText = 'km/h';
+          document.getElementById('heroSubText').innerText = 'Pin ' + soc.toFixed(1) + '% (' + wh + ' Wh)';
+        } else {
+          document.getElementById('mainBigVal').innerText = soc.toFixed(1);
+          document.getElementById('mainBigUnit').innerText = '%';
+          document.getElementById('heroSubText').innerText = 'Còn ~' + wh + ' Wh • ' + ah.toFixed(1) + ' Ah';
+        }
+        document.getElementById('rightBadgeLabel').innerText = 'CÒN ĐI ĐƯỢC';
+        document.getElementById('rightBadgeVal').innerText = rng.toFixed(1) + ' km';
+        document.getElementById('card2Title').innerText = 'NĂNG LƯỢNG';
+        document.getElementById('card2Val').innerText = wh + ' Wh';
+        document.getElementById('card2Sub').innerText = ah.toFixed(1) + ' Ah • ~' + rng.toFixed(1) + ' km';
+        document.getElementById('stageShortTag').innerText = regenFlag ? 'REGEN' : 'ỔN ĐỊNH';
+      }
+      document.getElementById('mainProgressBar').style.width = Math.min(100, soc) + '%';
+
+      document.getElementById('qVolt').innerText = volt.toFixed(2) + ' V';
+      document.getElementById('qCurr').innerText = (curr > 0 ? '+' : '') + curr.toFixed(1) + ' A';
+      document.getElementById('qSoh').innerText = isValidNum(soh) ? (soh + '%') : '--%';
+      document.getElementById('qFan').innerText = fanOn === null ? '--' : (fanOn ? 'BẬT' : 'TẮT');
+
+      if (Math.abs(pwr) > peakAbsPwr) peakAbsPwr = Math.abs(pwr);
+      if (volt > 10) {
+        if (minSessVolt === null || volt < minSessVolt) minSessVolt = volt;
+        if (maxSessVolt === null || volt > maxSessVolt) maxSessVolt = volt;
+      }
+      if (curr < maxDisCurr) maxDisCurr = curr;
+      if (curr > maxChgCurr) maxChgCurr = curr;
+
+      var nowSpark = Date.now();
+      if (hasTelemetry && (nowSpark - lastSparkPushTs) >= 1000) {
+        lastSparkPushTs = nowSpark;
+        pwrHistory.push(pwr); if (pwrHistory.length > MAX_POINTS) pwrHistory.shift();
+        if (volt >= 40) { voltHistory.push(volt); if (voltHistory.length > MAX_POINTS) voltHistory.shift(); }
+        drawSparkline('linePwr', pwrHistory, 'sparkPwrMax', 'sparkPwrMin', ' W', 0, 80);
+        drawSparkline('lineVolt', voltHistory, 'sparkVoltMax', 'sparkVoltMin', ' V', 2, 1.0);
+      }
+      setText('sparkPwrNow', (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W');
+      setText('sparkVoltNow', volt.toFixed(2) + ' V');
+
+      var pwrLabelMap = { 'CHARGING': 'SẠC', 'REGEN': 'REGEN', 'DISCHARGING': 'XẢ', 'IDLE': 'IDLE' };
+      document.getElementById('powerStateTag').innerText = pwrLabelMap[pState] || pState;
+      document.getElementById('powerVal').innerText = (pwr > 0 ? '+' : '') + pwr.toFixed(0) + ' W';
+      document.getElementById('voltVal').innerText = volt.toFixed(2) + ' V';
+      document.getElementById('currVal').innerText = (curr > 0 ? '+' : '') + curr.toFixed(1) + ' A';
+      document.getElementById('peakPwrVal').innerText = peakAbsPwr.toFixed(0) + ' W';
+
+      var obcV = pickDefined(d.obc501V, null);
+      var obcA = pickDefined(d.obc501A, null);
+      document.getElementById('obc501Val').innerText = (isValidNum(obcV) && isValidNum(obcA)) ? (Number(obcV).toFixed(1) + 'V/' + Number(obcA).toFixed(1) + 'A') : '--';
+
+      var cellStats = renderCells(d.cells || d.cellVoltages || d.v_cells || null);
+      var cDel = Number(pickDefined(d.c_del, (cellStats ? cellStats.diffMv : (lastCellStats ? lastCellStats.diffMv : 0))));
+      var cMin = Number(pickDefined(d.c_min, (cellStats ? cellStats.minV : 0)));
+      var cMax = Number(pickDefined(d.c_max, (cellStats ? cellStats.maxV : 0)));
+      var cMinId = pickDefined(d.c_min_id, (cellStats ? cellStats.minId : '--'));
+      var cMaxId = pickDefined(d.c_max_id, (cellStats ? cellStats.maxId : '--'));
+      document.getElementById('deltaVal').innerText = cDel + ' mV';
+      document.getElementById('cellPosTag').innerText = '#' + cMaxId + '/#' + cMinId;
+      document.getElementById('cellMinMaxVal').innerText = (cMin > 0 ? cMin.toFixed(3) + '–' + cMax.toFixed(3) + 'V' : '-- – --');
+      document.getElementById('delta310Val').innerText = d.delta310Mv !== undefined ? (Number(d.delta310Mv).toFixed(0) + ' mV') : '-- mV';
+
+      document.getElementById('tempBatVal').innerText = tBat;
+      document.getElementById('tempBmsVal').innerText = tBms;
+      document.getElementById('tempMosVal').innerText = tMos;
+      document.getElementById('tempMcuVal').innerText = tMcu;
+      document.getElementById('tempS3Val').innerText = tS3;
+      var tNum = Number(tBat);
+      document.getElementById('tempStatusTag').innerText = isNaN(tNum) ? '--' : (tNum >= 48 ? 'Nóng' : (tNum >= 38 ? 'Ấm' : 'Mát'));
+
+      document.getElementById('driveModeTag').innerText = driveMode || '--';
+      document.getElementById('odoVal').innerText = isValidNum(odo) ? (Number(odo).toFixed(1) + ' km') : '-- km';
+      document.getElementById('spdVal').innerText = spd.toFixed(1) + ' km/h';
+      document.getElementById('brakeModeVal').innerText = (brakeOn ? 'PHANH ' : '') + (driveMode || '--');
+      document.getElementById('sohVal').innerText = isValidNum(soh) ? (soh + '%') : '--%';
+      document.getElementById('cycleVal').innerText = isValidNum(cyc) ? (cyc + ' lần') : '--';
+      document.getElementById('sagVal').innerText = sag.toFixed(2) + 'V';
+      document.getElementById('sdShortVal').innerText = sdReady ? 'SD OK' : 'No SD';
+
+      if (minSessVolt !== null && maxSessVolt !== null) {
+        document.getElementById('voltRangeVal').innerText = minSessVolt.toFixed(1) + '–' + maxSessVolt.toFixed(1) + 'V';
+      }
+      document.getElementById('maxDisVal').innerText = maxDisCurr.toFixed(1) + ' A';
+      document.getElementById('maxChgVal').innerText = maxChgCurr.toFixed(1) + ' A';
+      document.getElementById('c3LinkVal').innerText = (c3Online ? 'ON' : 'OFF') + ' • ' + pickDefined(d.espNowMs, '--') + 'ms';
+
+      var fanBadge = document.getElementById('fanBadge');
+      if (fanOn !== null) {
+        fanBadge.innerText = fanOn ? 'ĐANG QUAY' : 'ĐANG TẮT';
+        if (fanOn) fanBadge.classList.add('on'); else fanBadge.classList.remove('on');
+      }
+      document.getElementById('fanModeText').innerText = fanMode;
+      document.getElementById('hwTempS3').innerText = tS3 + '°C';
+      document.getElementById('hwTempMos').innerText = tMos + '°C';
+      document.getElementById('hwS3TempCard').innerText = tS3 + '°C';
+      document.getElementById('hwHeapVal').innerText = pickDefined(d.freeHeapKb, '--') + ' KB';
+      document.getElementById('hwRstVal').innerText = pickDefined(d.rstReason, d.resetReason, '--');
+      document.getElementById('hwC3Online').innerText = c3Online ? 'Online' : 'Offline';
+      document.getElementById('hwC3TempCard').innerText = tC3 + '°C';
+      document.getElementById('hwNowMs').innerText = pickDefined(d.espNowMs, '--') + ' ms';
+      document.getElementById('hwNowOk').innerText = pickDefined(d.espNowOk, '--') + '%';
+      document.getElementById('hwSdStatus').innerText = sdReady ? 'Sẵn sàng' : 'Chưa gắn';
+      document.getElementById('hwSdFree').innerText = d.sdFreeGb !== undefined ? (Number(d.sdFreeGb).toFixed(2) + ' GB') : '-- GB';
+      document.getElementById('hwSdTotal').innerText = d.sdTotalGb !== undefined ? (Number(d.sdTotalGb).toFixed(2) + ' GB') : '-- GB';
+      document.getElementById('hwSdFiles').innerText = pickDefined(d.sdFiles, '--');
+      if (pwrMode !== null) {
+        document.getElementById('pwrModeBadge').innerText = (pwrMode == 1) ? 'STANDBY' : 'ACTIVE';
+      }
+
+      if (spd > maxSessSpd) maxSessSpd = spd;
+      setText('diagMaxSpd', maxSessSpd.toFixed(1) + ' km/h');
+      setText('diagCurrPeaks', maxDisCurr.toFixed(1) + ' / +' + maxChgCurr.toFixed(1) + ' A');
+      setText('diagPeakW', 'Đỉnh P: ' + peakAbsPwr.toFixed(0) + ' W');
+      if (minSessVolt !== null && maxSessVolt !== null) {
+        setText('diagVoltBand', minSessVolt.toFixed(1) + '–' + maxSessVolt.toFixed(1) + ' V');
+      }
+      var cellTxt = (cDel > 35) ? 'Cần cân bằng' : (cDel > 15 ? 'Bình thường' : 'Rất đều');
+      setText('diagCellStatus', cDel > 0 ? (cellTxt + ' (' + cDel + ' mV)') : '--');
+      setText('diagCellSub', cMin > 0 ? ('#' + cMinId + ' ' + cMin.toFixed(3) + 'V • #' + cMaxId + ' ' + cMax.toFixed(3) + 'V') : 'Chờ đo lệch cell');
+      var tBatN = Number(tBat);
+      var tMosN = Number(tMos);
+      setText('diagTempStatus', !isNaN(tBatN) ? ('Pin: ' + tBatN + '°C • PCB: ' + tMos + '°C') : 'Nhiệt độ: --');
+      setText('diagBleSummary', 'Gói: ' + pktCount + ' • RSSI: ' + (lastRssi !== null ? (lastRssi + ' dBm') : '--'));
+      var hasWarn = (!isNaN(tBatN) && tBatN >= 45) || (!isNaN(tMosN) && tMosN >= 60) || (cDel > 40);
+      setText('diagHealthBadge', hasWarn ? 'CẦN LƯU Ý' : 'ỔN ĐỊNH');
+      if (cDel > 40) addAlertLog('cell_diff', 'Lệch cell cao: ' + cDel + ' mV (#' + cMaxId + '/#' + cMinId + ')');
+      if (!isNaN(tBatN) && tBatN >= 45) addAlertLog('temp_bat', 'Nhiệt độ pin cao: ' + tBatN + '°C');
+      if (!isNaN(tMosN) && tMosN >= 60) addAlertLog('temp_mos', 'Nhiệt độ PCB/BMS cao: ' + tMosN + '°C');
+
+      var bleEl = document.getElementById('bleBadge');
+      if (!bleEl || bleEl.innerText.indexOf('Đã nối') === -1) {
+        window.updateBleStatus('BLE: Đã nối', true);
+      }
+    };
+
+    // Chỉ đọc và hiển thị lịch sử sạc trực tiếp từ thẻ nhớ SD (không lưu cục bộ trên iPad)
+    var sdChargeHistory = [];
+    try {
+      localStorage.removeItem('evoneo_charge_logs');
+      localStorage.removeItem('evoneo_active_charge');
+    } catch (e) {}
+
+    function mergeExternalChargeHistory(arr) {
+      if (!arr || !arr.length) return;
+      var map = {};
+      var i;
+      for (i = 0; i < sdChargeHistory.length; i++) {
+        map[(sdChargeHistory[i].date || '') + '|' + (sdChargeHistory[i].timeRange || '')] = sdChargeHistory[i];
+      }
+      var addedCount = 0;
+      for (i = 0; i < arr.length; i++) {
+        var o = arr[i];
+        var whAdded = Number(pickDefined(o.addedWh, o.wh, 0));
+        var dSoc = Math.max(0, Number(o.endSoc || 0) - Number(o.startSoc || 0));
+        if (whAdded < 15 && dSoc < 2) continue;
+        var key = (o.date || '') + '|' + (o.timeRange || '');
+        map[key] = {
+          date: o.date || '--',
+          timeRange: o.timeRange || '--',
+          durationMin: Math.max(1, Math.round(Number(pickDefined(o.durationMin, (o.durationSec || 60) / 60)))),
+          startSoc: '' + Number(o.startSoc || 0).toFixed(0),
+          endSoc: '' + Number(o.endSoc || 0).toFixed(0),
+          deltaSoc: '' + dSoc.toFixed(0),
+          addedWh: whAdded.toFixed(0),
+          addedKwh: (whAdded / 1000).toFixed(2),
+          avgPower: Math.round(Number(o.avgPower || 0))
+        };
+        addedCount++;
+      }
+      var merged = [];
+      for (var k in map) { if (map.hasOwnProperty(k)) merged.push(map[k]); }
+      merged.sort(function(a, b) {
+        var ta = (a.date || '') + ' ' + (a.timeRange || '');
+        var tb = (b.date || '') + ' ' + (b.timeRange || '');
+        return tb.localeCompare(ta);
+      });
+      sdChargeHistory = merged.slice(0, 60);
+      if (addedCount > 0) {
+        showToast('Đã đọc ' + sdChargeHistory.length + ' phiên sạc từ thẻ SD');
+      }
+      renderHistory();
+    }
+
+    function formatDuration(mins) {
+      var h = Math.floor(mins / 60), m = mins % 60;
+      return h > 0 ? (h + 'g ' + m + 'p') : (m + ' phút');
+    }
+
+    function renderHistory() {
+      var list = sdChargeHistory;
+      var container = document.getElementById('historyList');
+      var totalKwh = 0, i;
+      for (i = 0; i < list.length; i++) totalKwh += parseFloat(list[i].addedKwh || 0);
+      document.getElementById('historySummary').innerText = list.length + ' phiên từ thẻ SD • Tổng +' + totalKwh.toFixed(2) + ' kWh';
+
+      if (list.length === 0) {
+        container.innerHTML = '<div style="width:100%;padding:0 5px;"><div class="card-full" style="text-align:center;color:var(--text-sub);padding:26px;">Chưa có dữ liệu từ thẻ SD. Bấm "Đồng bộ từ thẻ SD (CHG:SYNC)" để đọc lại.</div></div>';
+        return;
+      }
+      var html = '';
+      for (i = 0; i < list.length; i++) {
+        var item = list[i];
+        html += '<div class="history-item-wrap"><div class="history-card">' +
+          '<div class="hc-top"><span class="hc-badge">Lần #' + (list.length - i) + ' • Thẻ SD</span><span class="hc-time">' + item.date + ' • ' + item.timeRange + '</span></div>' +
+          '<div class="hc-grid">' +
+            '<div class="hc-col"><div class="hc-box"><div class="hc-box-lbl">Mức Pin</div><div class="hc-box-val">' + item.startSoc + '% → ' + item.endSoc + '%</div><div class="hc-box-sub" style="color:#00C853;">+' + item.deltaSoc + '%</div></div></div>' +
+            '<div class="hc-col"><div class="hc-box"><div class="hc-box-lbl">Đã nạp</div><div class="hc-box-val" style="color:#00C853;">+' + item.addedKwh + ' kWh</div><div class="hc-box-sub">' + item.addedWh + ' Wh</div></div></div>' +
+            '<div class="hc-col"><div class="hc-box"><div class="hc-box-lbl">Thời gian</div><div class="hc-box-val">' + formatDuration(item.durationMin) + '</div><div class="hc-box-sub">TB ~' + item.avgPower + ' W</div></div></div>' +
+          '</div></div></div>';
+      }
+      container.innerHTML = html;
+    }
+
+    function clearHistory() {
+      sdChargeHistory = [];
+      renderHistory();
+      sendCmd('CHG:SYNC');
+    }
+</script>
+</body>
+</html>
