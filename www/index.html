@@ -754,6 +754,7 @@
                             <div class="card-value" id="rssiVal">-- dBm</div>
                             <div class="kv-row"><span class="kv-k">Gói / Cuối</span><span class="kv-v"><span id="pktCountVal">0</span> • <span id="lastPktVal">--</span></span></div>
                             <div class="kv-row"><span class="kv-k">C3 / Now</span><span class="kv-v" id="c3LinkVal">--</span></div>
+                            <div class="kv-row"><span class="kv-k">ESP8266</span><span class="kv-v" id="esp8266LinkVal">--</span></div>
                         </div>
                     </div>
                 </div>
@@ -818,6 +819,23 @@
                         <div class="btn-col"><button class="ctrl-btn green" onclick="sendCmd('FAN:ON')">Bật quạt</button></div>
                         <div class="btn-col"><button class="ctrl-btn red" onclick="sendCmd('FAN:OFF')">Tắt quạt</button></div>
                     </div>
+                    <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.22);">
+                        <div class="card-title">
+                            <span>QUẠT MCU (RƠ-LE 2)</span>
+                            <span class="badge-state" id="fan2Badge">Chờ dữ liệu</span>
+                        </div>
+                        <div class="card-sub">Chế độ: <strong id="fan2ModeText">--</strong> • MCU: <strong id="hwTempMcu">--°C</strong> • Ngưỡng bật: <strong id="fan2SetTemp">50°C</strong></div>
+                        <div class="btn-row">
+                            <div class="btn-col"><button class="ctrl-btn blue" onclick="sendCmd('FAN2:AUTO')">Tự động</button></div>
+                            <div class="btn-col"><button class="ctrl-btn green" onclick="sendCmd('FAN2:ON')">Bật quạt</button></div>
+                            <div class="btn-col"><button class="ctrl-btn red" onclick="sendCmd('FAN2:OFF')">Tắt quạt</button></div>
+                        </div>
+                        <div class="btn-row" style="margin-top:6px;">
+                            <div class="btn-col"><button class="ctrl-btn slate" onclick="adjustMcuFanTemp(-2)">-2°C</button></div>
+                            <div class="btn-col"><button class="ctrl-btn pink" onclick="sendCmd('FAN2:TEMP:' + window.mcuFanTargetTemp)">Lưu ngưỡng</button></div>
+                            <div class="btn-col"><button class="ctrl-btn slate" onclick="adjustMcuFanTemp(2)">+2°C</button></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -862,6 +880,15 @@
                     <div class="card-value" id="hwC3TempCard">--°C</div>
                     <div class="kv-row"><span class="kv-k">Độ trễ ESP-NOW</span><span class="kv-v" id="hwNowMs">-- ms</span></div>
                     <div class="kv-row"><span class="kv-k">Tỉ lệ OK</span><span class="kv-v" id="hwNowOk">--%</span></div>
+                </div>
+            </div>
+            <div class="card-wrap hw-col">
+                <div class="card">
+                    <div class="card-title"><span>ESP8266 (Ổ CẮM SẠC)</span><span class="card-tag" id="hw8266Online">Offline</span></div>
+                    <div class="card-value" id="hw8266Relay">--</div>
+                    <div class="kv-row"><span class="kv-k">Sóng ESP-NOW</span><span class="kv-v" id="hw8266Rssi">-- dBm</span></div>
+                    <div class="kv-row"><span class="kv-k">Chế độ / Kênh</span><span class="kv-v" id="hw8266Wifi">--</span></div>
+                    <div class="kv-row"><span class="kv-k">Tự ngắt SOC</span><span class="kv-v" id="hw8266StopSoc">--</span></div>
                 </div>
             </div>
             <div class="card-wrap hw-col">
@@ -1086,6 +1113,21 @@
       } else {
         showToast("Chỉ hoạt động trong app iOS");
       }
+    }
+
+    window.mcuFanTargetTemp = 50;
+    window.mcuFanUserEditing = false;
+    function adjustMcuFanTemp(delta) {
+      window.mcuFanUserEditing = true;
+      var cur = parseInt(window.mcuFanTargetTemp, 10);
+      if (isNaN(cur)) cur = 50;
+      cur = cur + delta;
+      if (cur < 25) cur = 25;
+      if (cur > 95) cur = 95;
+      window.mcuFanTargetTemp = cur;
+      var el = document.getElementById('fan2SetTemp');
+      if (el) el.innerText = cur + '°C';
+      setTimeout(function() { window.mcuFanUserEditing = false; }, 6000);
     }
 
     function sendCmd(cmd) {
@@ -1653,9 +1695,18 @@
       var pState = d.p_state || (chargerOn ? 'CHARGING' : (regenFlag ? 'REGEN' : (curr < -0.2 ? 'DISCHARGING' : 'IDLE')));
 
       var c3Online = !!(pickDefined(d.c3Online, d.c3, false));
+      var esp8266Online = !!pickDefined(d.esp8266Online, false);
+      var esp8266Relay = !!pickDefined(d.esp8266Relay, false);
+      var esp8266Rssi = pickDefined(d.esp8266Rssi, -127);
+      var esp8266Ch = pickDefined(d.esp8266Ch, 0);
+      var esp8266WifiMode = pickDefined(d.esp8266WifiMode, 0);
+      var esp8266StopSoc = pickDefined(d.esp8266StopSoc, 0);
       var sdReady = !!(pickDefined(d.sdReady, d.sdOk, d.sd, false));
       var fanOn = pickDefined(d.fanOn, null);
       var fanMode = pickDefined(d.fanMode, '--');
+      var fan2On = pickDefined(d.fan2On, null);
+      var fan2Mode = pickDefined(d.fan2Mode, '--');
+      var fan2TempC = pickDefined(d.fan2TempC, null);
       var pwrMode = pickDefined(d.pwrMode, null);
 
       // Bỏ toàn bộ điều kiện đoán bật/tắt khóa: có dữ liệu gì hiển thị thẳng dữ liệu đó
@@ -1804,6 +1855,16 @@
       document.getElementById('maxDisVal').innerText = maxDisCurr.toFixed(1) + ' A';
       document.getElementById('maxChgVal').innerText = maxChgCurr.toFixed(1) + ' A';
       document.getElementById('c3LinkVal').innerText = (c3Online ? 'ON' : 'OFF') + ' • ' + pickDefined(d.espNowMs, '--') + 'ms';
+      var el8266Link = document.getElementById('esp8266LinkVal');
+      if (el8266Link) {
+        if (esp8266Online) {
+          el8266Link.innerText = 'ON • ' + (esp8266Relay ? 'SẠC' : 'TẮT') + (esp8266Rssi > -120 ? (' • ' + esp8266Rssi + 'dBm') : '');
+          el8266Link.style.color = '#00E676';
+        } else {
+          el8266Link.innerText = 'OFF';
+          el8266Link.style.color = '#94A3B8';
+        }
+      }
 
       var fanBadge = document.getElementById('fanBadge');
       if (fanOn !== null) {
@@ -1811,6 +1872,20 @@
         if (fanOn) fanBadge.classList.add('on'); else fanBadge.classList.remove('on');
       }
       document.getElementById('fanModeText').innerText = fanMode;
+      var fan2Badge = document.getElementById('fan2Badge');
+      if (fan2Badge && fan2On !== null) {
+        fan2Badge.innerText = fan2On ? 'ĐANG QUAY' : 'ĐANG TẮT';
+        if (fan2On) fan2Badge.classList.add('on'); else fan2Badge.classList.remove('on');
+      }
+      var elFan2Mode = document.getElementById('fan2ModeText');
+      if (elFan2Mode) elFan2Mode.innerText = fan2Mode;
+      var elHwMcu = document.getElementById('hwTempMcu');
+      if (elHwMcu) elHwMcu.innerText = (tMcu !== '--' && Number(tMcu) > -50) ? (tMcu + '°C') : '--°C';
+      if (fan2TempC !== null && !isNaN(Number(fan2TempC)) && !window.mcuFanUserEditing) {
+        window.mcuFanTargetTemp = Math.round(Number(fan2TempC));
+      }
+      var elFan2Set = document.getElementById('fan2SetTemp');
+      if (elFan2Set) elFan2Set.innerText = (window.mcuFanTargetTemp !== undefined ? window.mcuFanTargetTemp : 50) + '°C';
       document.getElementById('hwTempS3').innerText = tS3 + '°C';
       document.getElementById('hwTempMos').innerText = tMos + '°C';
       document.getElementById('hwS3TempCard').innerText = tS3 + '°C';
@@ -1820,6 +1895,29 @@
       document.getElementById('hwC3TempCard').innerText = tC3 + '°C';
       document.getElementById('hwNowMs').innerText = pickDefined(d.espNowMs, '--') + ' ms';
       document.getElementById('hwNowOk').innerText = pickDefined(d.espNowOk, '--') + '%';
+      var elHw8266On = document.getElementById('hw8266Online');
+      var elHw8266Relay = document.getElementById('hw8266Relay');
+      var elHw8266Rssi = document.getElementById('hw8266Rssi');
+      var elHw8266Wifi = document.getElementById('hw8266Wifi');
+      var elHw8266Soc = document.getElementById('hw8266StopSoc');
+      if (elHw8266On) {
+        elHw8266On.innerText = esp8266Online ? 'Online' : 'Offline';
+        elHw8266On.style.color = esp8266Online ? '#00E676' : '#94A3B8';
+      }
+      if (elHw8266Relay) {
+        elHw8266Relay.innerText = esp8266Online ? (esp8266Relay ? 'ĐANG BẬT' : 'ĐANG TẮT') : 'Chưa nối';
+        elHw8266Relay.style.color = esp8266Online ? (esp8266Relay ? '#00E676' : '') : '#94A3B8';
+      }
+      if (elHw8266Rssi) {
+        elHw8266Rssi.innerText = (esp8266Online && esp8266Rssi > -120) ? (esp8266Rssi + ' dBm') : '-- dBm';
+      }
+      if (elHw8266Wifi) {
+        var modeTxt = (esp8266WifiMode == 1) ? 'STA' : ((esp8266WifiMode == 2) ? 'AP' : '--');
+        elHw8266Wifi.innerText = esp8266Online ? (modeTxt + (esp8266Ch > 0 ? (' / K' + esp8266Ch) : '')) : '--';
+      }
+      if (elHw8266Soc) {
+        elHw8266Soc.innerText = (esp8266Online && esp8266StopSoc > 0) ? (esp8266StopSoc + '%') : (esp8266Online ? 'Tắt' : '--');
+      }
       document.getElementById('hwSdStatus').innerText = sdReady ? 'Sẵn sàng' : 'Chưa gắn';
       document.getElementById('hwSdFree').innerText = d.sdFreeGb !== undefined ? (Number(d.sdFreeGb).toFixed(2) + ' GB') : '-- GB';
       document.getElementById('hwSdTotal').innerText = d.sdTotalGb !== undefined ? (Number(d.sdTotalGb).toFixed(2) + ' GB') : '-- GB';
