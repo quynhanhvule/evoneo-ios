@@ -1835,7 +1835,7 @@
       document.getElementById('tempBatVal').innerText = tBat;
       document.getElementById('tempBmsVal').innerText = tBms;
       document.getElementById('tempMosVal').innerText = tMos;
-      document.getElementById('tempMcuVal').innerText = tMcu;
+      document.getElementById('tempMcuVal').innerText = (tMcu !== '--' && !isNaN(Number(tMcu)) && Number(tMcu) > -50 && Number(tMcu) <= 150) ? tMcu : '--';
       document.getElementById('tempS3Val').innerText = tS3;
       var tNum = Number(tBat);
       document.getElementById('tempStatusTag').innerText = isNaN(tNum) ? '--' : (tNum >= 48 ? 'Nóng' : (tNum >= 38 ? 'Ấm' : 'Mát'));
@@ -1892,7 +1892,7 @@
       document.getElementById('hwHeapVal').innerText = pickDefined(d.freeHeapKb, '--') + ' KB';
       document.getElementById('hwRstVal').innerText = pickDefined(d.rstReason, d.resetReason, '--');
       document.getElementById('hwC3Online').innerText = c3Online ? 'Online' : 'Offline';
-      document.getElementById('hwC3TempCard').innerText = tC3 + '°C';
+      document.getElementById('hwC3TempCard').innerText = (tC3 !== '--' && !isNaN(Number(tC3)) && Number(tC3) > -50 && Number(tC3) < 125) ? (tC3 + '°C') : '--°C';
       document.getElementById('hwNowMs').innerText = pickDefined(d.espNowMs, '--') + ' ms';
       document.getElementById('hwNowOk').innerText = pickDefined(d.espNowOk, '--') + '%';
       var elHw8266On = document.getElementById('hw8266Online');
